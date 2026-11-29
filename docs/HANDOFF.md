@@ -1114,3 +1114,8 @@ Responsable ChatGPT; revisión independiente Claude pendiente. El propietario au
 - Local (Node 24.22.2, PostgreSQL 16 descartable, Chromium): lint y tipos limpios; 199 unitarias y 230 coordinación; build estándar dos veces; integración invitaciones 27/27, identidad 16/16 y administración 33/33; navegador base 44/44, identidad 1/1, administración 10/10 e invitaciones 6/6 (18/18 con repeticiones). No ejecutado localmente: suites comercial, de actividad y de analítica (las cubre CI). Detalle y límites en docs/specs/LF-031.md.
 - Operación: docs/INVITATIONS-LOCAL.md. Drenar la aplicación anterior antes de aplicar 0006; correo solo local, sin proveedor.
 - Pendiente: CI del SHA publicado, revisión independiente de Codex y autorización separada de merge. PR DRAFT; sin merge ni auto-merge; BACKLOG, AUTOPILOT y `execution_enabled=false` intactos.
+
+### LF-031 — correcciones tras la revisión de 20c5a522 (en curso)
+
+- Cinco hallazgos del PR #28: (1) token y generación únicos en la página de aceptación con identidad de intento conservada; (2) contención del buzón por segmentos y rutas reales; (3) privilegios efectivos sobre la tabla de invitaciones también al repetir 0006; (4) entrega local en dos fases frente a fallo de COMMIT; (5) pruebas de rutas portables. Contrato v1.1 en docs/specs/LF-031.md antes del código. Misma reserva; 0006 se corrige en su sitio (no integrada).
+- Estado: contrato escrito; implementación, regresiones contra el candidato anterior y CI pendientes. Si se interrumpe: implementar en el orden 3, 2/5, 4, 1; añadir pruebas contra los módulos reales; ejecutar lint, tipos, unitarias, integración de invitaciones y navegador; registrar resultados reales aquí.
