@@ -101,3 +101,38 @@ test("a lost confirmation response: repeating the same request cannot be told ap
   expect((await reset(token, NEW)).status).toBe(200);
   expect(await json(await reset(token, NEW))).toMatchObject({ status: 422, body: { code: "INVALID_TOKEN" } }); expect((await signIn(u.email, NEW)).status).toBe(200);
 });
+
+// Contract v2 (Codex review): resets of one account are serialized among themselves and against sign-in. The account row is held by a separate
+// administrator transaction so both operations reach a known point; pg_stat_activity shows when both are blocked, then the row is released.
+async function holdAccount(userId: string) {
+  const client = await admin.connect(); await client.query("begin"); await client.query('select 1 from "account" where "userId"=$1 for update', [userId]);
+  return async () => { await client.query("commit"); client.release(); };
+}
+const blocked = () => count("select count(*)::int n from pg_stat_activity where datname=current_database() and wait_event_type='Lock'");
+async function until(condition: () => Promise<boolean> | boolean, ms = 5000) { const end = Date.now() + ms; while (Date.now() < end) { if (await condition()) return true; await new Promise(r => setTimeout(r, 25)); } return false; }
+test("two different links of one account confirmed concurrently: one change at most, the other link is rejected and every earlier session is revoked", async () => {
+  await fresh(); const u = await signup("dos-enlaces"), earlier = await secondSession(u); await request(u.email); const first = resetToken(u.email); await request(u.email); const second = resetToken(u.email);
+  const release = await holdAccount(u.id);
+  let a: Promise<Response>, b: Promise<Response>;
+  try {
+    a = reset(first, NEW); expect(await until(async () => await blocked() >= 1)).toBe(true);
+    b = reset(second, OTHER); expect(await until(async () => await blocked() >= 2)).toBe(true);
+  } finally { await release(); }
+  const out = await Promise.all([a!, b!].map(p => p.then(json)));
+  expect(out.map(o => o.status).sort()).toEqual([200, 422]); expect(out.find(o => o.status === 422)!.body.code).toBe("INVALID_TOKEN");
+  const [winner, loser] = out[0].status === 200 ? [NEW, OTHER] : [OTHER, NEW]; await fresh();
+  expect((await signIn(u.email, winner)).status).toBe(200); expect((await signIn(u.email, loser)).status).toBe(401); expect((await signIn(u.email, PASSWORD)).status).toBe(401);
+  expect(await session(u)).toBeNull(); expect(await session(earlier)).toBeNull(); expect(await count('select count(*)::int n from "verification" where "value"=$1', [u.id])).toBe(0);
+});
+test("a sign-in with the previous password concurrent with a confirmed change leaves no surviving session", async () => {
+  await fresh(); const u = await signup("login-concurrente"); await request(u.email); const token = resetToken(u.email);
+  const release = await holdAccount(u.id); let changed: Promise<Response>, login: Promise<Response>, settled = false;
+  try {
+    changed = reset(token, NEW); expect(await until(async () => await blocked() >= 1)).toBe(true);
+    login = signIn(u.email, PASSWORD); void login.then(() => { settled = true; }, () => { settled = true; });
+    await until(async () => settled || await blocked() >= 2, 2000);
+  } finally { await release(); }
+  expect((await changed!).status).toBe(200); const answer = await login!;
+  expect(answer.status).toBe(401); expect(await count('select count(*)::int n from "session" where "userId"=$1', [u.id])).toBe(0);
+  expect((await signIn(u.email, NEW)).status).toBe(200);
+});
