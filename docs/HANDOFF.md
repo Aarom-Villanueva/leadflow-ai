@@ -584,7 +584,7 @@ Este registro versionado es la fuente operativa de reservas, no las notas histó
       "id": "LF-030",
       "owner": "ChatGPT",
       "branch": "impl/lf-030-organization-members",
-      "state": "active",
+      "state": "completed",
       "files": [
         "docs/HANDOFF.md",
         "docs/ROADMAP.md",
@@ -602,6 +602,39 @@ Este registro versionado es la fuente operativa de reservas, no las notas histó
         "tests/organizations-e2e/**",
         "vitest.organizations.config.ts",
         "playwright.organizations.config.ts",
+        ".github/workflows/ci.yml"
+      ],
+      "completion": {
+        "head_sha": "dea78d4a41b469c7295795fab5ffbc59ef0d385d",
+        "merge_sha": "636ac4cd7626b3d5fbb87f671f9999d735147d34"
+      }
+    },
+    {
+      "id": "LF-031",
+      "owner": "Claude",
+      "branch": "claude/great-hopper-au1q2b",
+      "state": "active",
+      "files": [
+        "docs/HANDOFF.md",
+        "docs/ROADMAP.md",
+        "docs/specs/LF-031.md",
+        "docs/INVITATIONS-LOCAL.md",
+        "src/shared/database/migrations/0006_organization_invitations.sql",
+        "scripts/invitations/**",
+        "src/modules/invitations/**",
+        "src/modules/identity/auth.ts",
+        "src/modules/identity/http.ts",
+        "src/modules/identity/local-mail.ts",
+        "src/modules/organizations/admin-client.tsx",
+        "src/app/api/organizations/[[]organizationId]/invitations/**",
+        "src/app/api/invitations/**",
+        "src/app/invitations/**",
+        "src/app/verify-email/**",
+        "tests/unit/invitations/**",
+        "tests/integration/invitations/**",
+        "tests/invitations-e2e/**",
+        "vitest.invitations.config.ts",
+        "playwright.invitations.config.ts",
         ".github/workflows/ci.yml"
       ]
     }
@@ -1067,3 +1100,11 @@ Responsable ChatGPT; revisión independiente Claude pendiente. El propietario au
 - Política de migraciones: 0005 no está integrada ni aplicada fuera de laboratorios descartables, por lo que se corrige en su sitio; un laboratorio migrado con el checksum anterior es rechazado y debe recrearse. Tras integrarla, todo cambio va en una migración nueva.
 - Local (Node 24.22.2, PostgreSQL 16 descartable, Chromium): lint y tipos limpios; 193 unitarias y 230 coordinación; build estándar correcto dos veces; integraciones 16/20/16/16 y LF-030 33/33; navegador 44+1+2+1+13 y administración 10/10 (60/60 con repeticiones). Las regresiones nuevas fallan contra `863b87b7` en una copia aislada y pasan con la corrección. Detalle y límites en la spec. Laboratorio detenido y borrado.
 - Pendiente: CI del SHA publicado, revisión independiente de este delta y autorización separada de merge. PR #27 sigue en DRAFT; no se fusiona ni se cambia `execution_enabled`.
+
+## LF-031 — invitaciones seguras y verificación de correo en laboratorio local
+
+- Responsable: Claude. Revisor independiente: Codex, pendiente. Rama `claude/great-hopper-au1q2b`, base `636ac4cd7626b3d5fbb87f671f9999d735147d34` (merge del PR #27).
+- LF-030 completed con evidencia Git real: head `dea78d4a41b469c7295795fab5ffbc59ef0d385d`, merge `636ac4cd7626b3d5fbb87f671f9999d735147d34` (padres `c93fcc14…` y ese head). Comprobado antes de registrar: CI en verde sobre ese SHA, main sin atraso y ruleset 26495389 activo y estricto; el merge usó `expectedHeadSha`, sin squash, rebase ni bypass, por autorización expresa del propietario.
+- El propietario autorizó implementar este incremento en un PR DRAFT escribiendo antes contrato y esquema, como excepción puntual a la revisión previa; Codex revisa el PR completo antes de cualquier autorización de merge. No cambia AGENTS.md ni aprueba decisiones de producción (D-003 sigue pendiente).
+- Reserva y contrato v1 registrados antes del código: docs/specs/LF-031.md. Estado inicial: contrato y reserva escritos; esquema, API, pantalla y pruebas pendientes. Sin correo externo, proveedores, gastos, datos o credenciales productivas, despliegue, IA ni AUTOPILOT; BACKLOG y `execution_enabled=false` intactos.
+- Siguiente acción si se interrumpe: implementar 0006 y su runner, luego servicio/HTTP, adaptador local, pantalla y pruebas, en ese orden; actualizar este apartado con comandos ejecutados y resultados reales.
