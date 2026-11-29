@@ -669,7 +669,9 @@ Este registro versionado es la fuente operativa de reservas, no las notas histó
         "tests/password-recovery-e2e/**",
         "vitest.password-recovery.config.ts",
         "playwright.password-recovery.config.ts",
-        ".github/workflows/ci.yml"
+        ".github/workflows/ci.yml",
+        "src/shared/database/migrations/0007_password_recovery.sql",
+        "scripts/recovery/**"
       ]
     }
   ]
