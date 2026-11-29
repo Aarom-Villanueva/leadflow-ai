@@ -628,8 +628,10 @@ Este registro versionado es la fuente operativa de reservas, no las notas histó
         "src/modules/organizations/admin-client.tsx",
         "src/app/api/organizations/[[]organizationId]/invitations/**",
         "src/app/api/invitations/**",
-        "src/app/invitations/**",
-        "src/app/verify-email/**",
+        "src/app/api/auth/send-verification-email/**",
+        "src/app/api/auth/verify-email/**",
+        "src/app/(identity)/invitations/**",
+        "src/app/(identity)/verify-email/**",
         "tests/unit/invitations/**",
         "tests/integration/invitations/**",
         "tests/invitations-e2e/**",
@@ -1107,4 +1109,5 @@ Responsable ChatGPT; revisión independiente Claude pendiente. El propietario au
 - LF-030 completed con evidencia Git real: head `dea78d4a41b469c7295795fab5ffbc59ef0d385d`, merge `636ac4cd7626b3d5fbb87f671f9999d735147d34` (padres `c93fcc14…` y ese head). Comprobado antes de registrar: CI en verde sobre ese SHA, main sin atraso y ruleset 26495389 activo y estricto; el merge usó `expectedHeadSha`, sin squash, rebase ni bypass, por autorización expresa del propietario.
 - El propietario autorizó implementar este incremento en un PR DRAFT escribiendo antes contrato y esquema, como excepción puntual a la revisión previa; Codex revisa el PR completo antes de cualquier autorización de merge. No cambia AGENTS.md ni aprueba decisiones de producción (D-003 sigue pendiente).
 - Reserva y contrato v1 registrados antes del código: docs/specs/LF-031.md. Estado inicial: contrato y reserva escritos; esquema, API, pantalla y pruebas pendientes. Sin correo externo, proveedores, gastos, datos o credenciales productivas, despliegue, IA ni AUTOPILOT; BACKLOG y `execution_enabled=false` intactos.
-- Siguiente acción si se interrumpe: implementar 0006 y su runner, luego servicio/HTTP, adaptador local, pantalla y pruebas, en ese orden; actualizar este apartado con comandos ejecutados y resultados reales.
+- Estado de implementación (commit intermedio): migración 0006 y runner, adaptador local, verificación mediante Better Auth, servicio/HTTP/rutas, sección «Invitaciones», páginas de aceptación y verificación y pruebas (unitarias, integración 17 + 10, navegador 5) escritas y pasando en el laboratorio local. Pendiente: regresiones de suites anteriores afectadas, spec con resultados reales, manifiesto, verificadores de coordinación, PR DRAFT y CI sobre el SHA exacto.
+- Siguiente acción si se interrumpe: ejecutar `npm run lint`, `npm run typecheck`, `npm test`, integración y navegador de invitaciones y de administración (LF-030) e identidad, registrar los resultados reales aquí y en docs/specs/LF-031.md, y publicar el PR DRAFT
