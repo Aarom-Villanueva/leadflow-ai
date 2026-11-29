@@ -613,7 +613,7 @@ Este registro versionado es la fuente operativa de reservas, no las notas histó
       "id": "LF-031",
       "owner": "Claude",
       "branch": "claude/great-hopper-au1q2b",
-      "state": "active",
+      "state": "completed",
       "files": [
         "docs/HANDOFF.md",
         "docs/ROADMAP.md",
@@ -639,6 +639,36 @@ Este registro versionado es la fuente operativa de reservas, no las notas histó
         "tests/integration/organizations/migration-guards.test.ts",
         "vitest.invitations.config.ts",
         "playwright.invitations.config.ts",
+        ".github/workflows/ci.yml"
+      ],
+      "completion": {
+        "head_sha": "b8d988343ede93e2db64e82130edda1cc214df11",
+        "merge_sha": "a8aaaa26e6e525fe1ce5869203c685c93d25eb93"
+      }
+    },
+    {
+      "id": "LF-032",
+      "owner": "Claude",
+      "branch": "claude/great-hopper-au1q2b",
+      "state": "active",
+      "files": [
+        "docs/HANDOFF.md",
+        "docs/ROADMAP.md",
+        "docs/specs/LF-032.md",
+        "src/modules/identity/auth.ts",
+        "src/modules/identity/http.ts",
+        "src/modules/identity/local-mail.ts",
+        "src/modules/identity/access-form.tsx",
+        "src/modules/identity/password-recovery.tsx",
+        "src/app/api/auth/request-password-reset/**",
+        "src/app/api/auth/reset-password/**",
+        "src/app/(identity)/forgot-password/**",
+        "src/app/(identity)/reset-password/**",
+        "tests/unit/identity/password-recovery.test.ts",
+        "tests/integration/password-recovery/**",
+        "tests/password-recovery-e2e/**",
+        "vitest.password-recovery.config.ts",
+        "playwright.password-recovery.config.ts",
         ".github/workflows/ci.yml"
       ]
     }
@@ -1130,3 +1160,11 @@ Responsable ChatGPT; revisión independiente Claude pendiente. El propietario au
 - Corregido: ninguna llamada elimina un preparado por su propio rechazo; publicación por enlace duro hacia un nombre determinista como evidencia (`published`/`lost`); 503 `MAIL_LOST` en vez de éxito cuando falta la evidencia (también en repeticiones); barrido que consulta la base con `lf_invitation_delivery_state` (función nueva en 0006, no integrada, corregida en su sitio) y conserva entregas confirmadas pendientes.
 - Local: lint y tipos limpios; 204 unitarias y 230 coordinación; build correcto; integración de invitaciones 45/45 y LF-030 33/33; navegador de invitaciones 9/9 (18/18). La regresión del COMMIT retrasado y la del preparado perdido fallan contra 315fcde7 y pasan con la corrección.
 - Pendiente: CI del SHA publicado, revisión independiente de Codex del delta y autorización separada de merge. PR #28 DRAFT; sin merge ni auto-merge.
+
+## LF-032 — recuperación segura de contraseña en laboratorio local
+
+- Responsable: Claude. Revisor independiente: Codex, pendiente. Rama `claude/great-hopper-au1q2b`, base `a8aaaa26e6e525fe1ce5869203c685c93d25eb93` (merge del PR #28).
+- LF-031 completed con evidencia Git real: head `b8d988343ede93e2db64e82130edda1cc214df11`, merge `a8aaaa26e6e525fe1ce5869203c685c93d25eb93` (padres `636ac4cd…` y ese head), comprobado en el main real. La fusión la hizo el propietario; la revisión de Codex del último delta de LF-031 constaba como pendiente en los documentos integrados.
+- El propietario autorizó implementar este incremento en un PR DRAFT escribiendo antes contrato y reserva, como excepción puntual a la revisión previa; Codex revisa el PR completo antes de cualquier autorización de merge. No cambia AGENTS.md ni aprueba decisiones de producción (D-003 sigue pendiente).
+- Reserva y contrato registrados antes del código: docs/specs/LF-032.md. Sin correo externo, dependencias nuevas, datos o credenciales productivas, despliegue, IA ni AUTOPILOT; BACKLOG y `execution_enabled=false` intactos.
+- Estado: contrato y reserva escritos; pruebas, implementación y CI pendientes. Si se interrumpe: seguir el orden del apartado «Plan» de la spec y registrar aquí comandos y resultados reales.
