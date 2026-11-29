@@ -97,6 +97,10 @@ jobs:
         env:
           INVITATIONS_TEST_ADMIN_URL: postgres://postgres@127.0.0.1:5432/lf031_invitations_test
         run: npx --no-install vitest run --config vitest.invitations.config.ts
+      - name: Password recovery integration (isolated PostgreSQL database)
+        env:
+          PASSWORD_RECOVERY_TEST_ADMIN_URL: postgres://postgres@127.0.0.1:5432/lf032_recovery_test
+        run: npx --no-install vitest run --config vitest.password-recovery.config.ts
       - run: npm run test:e2e
       - name: Real identity browser flow (ephemeral secret)
         env:
@@ -157,3 +161,14 @@ jobs:
           export LOCAL_MAIL_OUTBOX_DIR="$RUNNER_TEMP/lf031-mail"
           mkdir -p "$LOCAL_MAIL_OUTBOX_DIR"
           npx --no-install playwright test --config playwright.invitations.config.ts
+      - name: Real password recovery browser flow (ephemeral secret, local mail outbox outside the workspace)
+        env:
+          DATABASE_URL: postgres://lf032_test_runtime@127.0.0.1:5432/lf032_recovery_test
+          APP_ORIGIN: http://127.0.0.1:4316
+        shell: bash
+        run: |
+          export AUTH_SECRET="$(node -p "require('node:crypto').randomBytes(32).toString('hex')")"
+          echo "::add-mask::$AUTH_SECRET"
+          export LOCAL_MAIL_OUTBOX_DIR="$RUNNER_TEMP/lf032-mail"
+          mkdir -p "$LOCAL_MAIL_OUTBOX_DIR"
+          npx --no-install playwright test --config playwright.password-recovery.config.ts

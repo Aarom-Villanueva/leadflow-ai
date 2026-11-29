@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Pool } from "pg";
 import { hasTrustedOrigin, identityConfig } from "./config";
-import { identityAuth } from "./auth";
+import { credentialContext, identityAuth, recoveryCoordination, sqlState } from "./auth";
+import { localMailAvailable } from "./local-mail";
 import { identityPool } from "@/shared/database/runtime";
 
 export function safeError(code: string, status: number, message: string) {
@@ -59,11 +60,61 @@ async function confirmVerification(raw: string) {
   return Response.json({ status: true }, { headers: { "Cache-Control": "no-store" } });
 }
 
+const strictJson = (raw: string, keys: string[]): Record<string, unknown> | undefined => {
+  try { const value = JSON.parse(raw) as unknown; if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined; const own = Object.keys(value); return own.length === keys.length && keys.every(key => own.includes(key)) ? value as Record<string, unknown> : undefined; }
+  catch { return undefined; }
+};
+const limited = () => { const response = safeError("RATE_LIMITED", 429, "Demasiados intentos. Espera un minuto."); response.headers.set("Retry-After", "60"); return response; };
+const RESET_REQUESTED = "Si existe una cuenta con esa dirección, te enviamos un enlace para restablecer la contraseña. Caduca en una hora.";
+/**
+ * LF-032: same public answer whether or not the account exists, and whether or not local delivery worked for an existing one. Only an unavailable
+ * local adapter is reported, and that is decided before looking up any account. A minimum response time hides the lookup.
+ */
+async function requestReset(raw: string) {
+  const body = strictJson(raw, ["email"]), email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+  if (!email || email.length > 254 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return safeError("INVALID_INPUT", 422, "Revisa la dirección de correo.");
+  if (!localMailAvailable() || !await recoveryAvailable()) return safeError("NOT_AVAILABLE", 404, "La recuperación de contraseña no está disponible en este entorno.");
+  if (!await consumeIdentityAttempt(await identityPool(), "password-reset-request:" + email, 3)) return limited();
+  const started = Date.now();
+  try { await (await identityAuth()).api.requestPasswordReset({ body: { email } }); } catch { /* not revealed: the answer must not depend on the account */ }
+  const wait = 400 - (Date.now() - started); if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
+  return Response.json({ status: true, message: RESET_REQUESTED }, { headers: { "Cache-Control": "no-store" } });
+}
+/** LF-032: Better Auth consumes the single-use token, revokes the sessions and writes the password in one transaction. */
+
+/**
+ * LF-032 contract v3: recovery requires migration 0007, whose triggers keep coordination inside the transactions that produce the effects
+ * (see docs/specs/LF-032.md). Without it, recovery is not offered (fails closed) and sign-in is unchanged.
+ */
+const recoveryAvailable = recoveryCoordination;
+/** Credential version read before Better Auth verifies the password; the session trigger compares it at insertion. */
+const credentialVersion = async (email: string) => {
+  const row = (await (await identityPool()).query<{ v: string }>('select a.credential_version::text v from "user" u join "account" a on a."userId" = u.id and a."providerId" = \'credential\' where u.email = $1', [email.trim().toLowerCase()])).rows[0];
+  return row ? Number(row.v) : undefined;
+};
+
+async function confirmReset(raw: string) {
+  const body = strictJson(raw, ["token", "newPassword"]);
+  if (!body || typeof body.newPassword !== "string" || body.newPassword.length > 1024) return safeError("INVALID_INPUT", 422, "Revisa los datos enviados.");
+  if (typeof body.token !== "string" || !/^[A-Za-z0-9]{24}$/.test(body.token)) return safeError("INVALID_TOKEN", 422, "El enlace no es válido o venció. Pide uno nuevo.");
+  if (!await consumeIdentityAttempt(await identityPool(), "password-reset-confirm:" + body.token, 5)) return limited();
+  if (!await recoveryAvailable()) return safeError("NOT_AVAILABLE", 404, "Esta función todavía no está disponible.");
+  try { await (await identityAuth()).api.resetPassword({ body: { token: body.token, newPassword: body.newPassword } }); }
+  catch (error) {
+    const code = (error as { body?: { code?: string } }).body?.code;
+    // LF032: the link predates the current password; the recovery transaction was rolled back (confirmed rejection, nothing changed).
+    if (code === "INVALID_TOKEN" || code === "USER_NOT_FOUND" || sqlState(error) === "LF032") return safeError("INVALID_TOKEN", 422, "El enlace no es válido, venció o ya se usó. Pide uno nuevo.");
+    if (code === "PASSWORD_TOO_SHORT" || code === "PASSWORD_TOO_LONG") return safeError("INVALID_PASSWORD", 422, "La contraseña debe tener entre 12 y 128 caracteres.");
+    throw error; // unknown outcome: the caller answers 503 and the screen keeps the result as uncertain
+  }
+  return Response.json({ status: true }, { headers: { "Cache-Control": "no-store" } });
+}
+
 export async function handleAuth(request: Request) {
   try {
     const config = identityConfig(process.env);
     const path = new URL(request.url).pathname;
-    let forwarded = request;
+    let forwarded = request, credentialEmail: string | undefined, signUp = false;
     if (request.method === "GET" && !path.endsWith("/get-session")) return safeError("NOT_AVAILABLE", 404, "Esta función todavía no está disponible.");
     if (request.method !== "GET") {
       if (!hasTrustedOrigin(request.headers, config.origin)) return safeError("FORBIDDEN_ORIGIN", 403, "Solicitud no permitida.");
@@ -78,11 +129,16 @@ export async function handleAuth(request: Request) {
         let email: unknown;
         try { email = (JSON.parse(raw) as { email?: unknown }).email; } catch { return safeError("INVALID_INPUT", 422, "Solicitud inválida."); }
         if (typeof email !== "string" || email.length > 254) return safeError("INVALID_INPUT", 422, "Revisa los datos ingresados.");
+        if (path.endsWith("/sign-in/email")) credentialEmail = email; else signUp = true;
         if (!await consumeIdentityAttempt(await identityPool(), path + ":" + email.trim().toLowerCase())) {
           const response = safeError("RATE_LIMITED", 429, "Demasiados intentos. Espera un minuto.");
           response.headers.set("Retry-After", "60");
           return response;
         }
+      } else if (endpoint === "request-password-reset") {
+        return await requestReset(raw);
+      } else if (endpoint === "reset-password") {
+        return await confirmReset(raw);
       } else if (endpoint === "send-verification-email") {
         return await sendVerification(request);
       } else if (endpoint === "verify-email") {
@@ -92,7 +148,12 @@ export async function handleAuth(request: Request) {
         return safeError("NOT_AVAILABLE", 404, "Esta función todavía no está disponible.");
       }
     }
-    const result = await (await identityAuth()).handler(forwarded);
+    // Contract v3: a session records the credential version read before Better Auth verifies the password (0 for a new account); the database
+    // refuses it if the password changed in between. Only with migration 0007; otherwise nothing is recorded and nothing is checked.
+    const store: { credentialVersion?: number; credentialChanged?: boolean } = {};
+    if ((credentialEmail || signUp) && await recoveryAvailable()) store.credentialVersion = signUp ? 0 : await credentialVersion(credentialEmail!);
+    const result = await credentialContext.run(store, async () => (await identityAuth()).handler(forwarded));
+    if (store.credentialChanged) return safeError("CREDENTIAL_CHANGED", 401, "Tu contraseña acaba de cambiar. Inicia sesión con la contraseña actual.");
     result.headers.set("Cache-Control", "no-store");
     return result;
   } catch { return safeError("IDENTITY_UNAVAILABLE", 503, "El acceso no está disponible temporalmente."); }

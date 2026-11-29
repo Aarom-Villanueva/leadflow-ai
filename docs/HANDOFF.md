@@ -613,7 +613,7 @@ Este registro versionado es la fuente operativa de reservas, no las notas histó
       "id": "LF-031",
       "owner": "Claude",
       "branch": "claude/great-hopper-au1q2b",
-      "state": "active",
+      "state": "completed",
       "files": [
         "docs/HANDOFF.md",
         "docs/ROADMAP.md",
@@ -640,6 +640,38 @@ Este registro versionado es la fuente operativa de reservas, no las notas histó
         "vitest.invitations.config.ts",
         "playwright.invitations.config.ts",
         ".github/workflows/ci.yml"
+      ],
+      "completion": {
+        "head_sha": "b8d988343ede93e2db64e82130edda1cc214df11",
+        "merge_sha": "a8aaaa26e6e525fe1ce5869203c685c93d25eb93"
+      }
+    },
+    {
+      "id": "LF-032",
+      "owner": "Claude",
+      "branch": "claude/great-hopper-au1q2b",
+      "state": "active",
+      "files": [
+        "docs/HANDOFF.md",
+        "docs/ROADMAP.md",
+        "docs/specs/LF-032.md",
+        "src/modules/identity/auth.ts",
+        "src/modules/identity/http.ts",
+        "src/modules/identity/local-mail.ts",
+        "src/modules/identity/access-form.tsx",
+        "src/modules/identity/password-recovery.tsx",
+        "src/app/api/auth/request-password-reset/**",
+        "src/app/api/auth/reset-password/**",
+        "src/app/(identity)/forgot-password/**",
+        "src/app/(identity)/reset-password/**",
+        "tests/unit/identity/password-recovery.test.ts",
+        "tests/integration/password-recovery/**",
+        "tests/password-recovery-e2e/**",
+        "vitest.password-recovery.config.ts",
+        "playwright.password-recovery.config.ts",
+        ".github/workflows/ci.yml",
+        "src/shared/database/migrations/0007_password_recovery.sql",
+        "scripts/recovery/**"
       ]
     }
   ]
@@ -1130,3 +1162,19 @@ Responsable ChatGPT; revisión independiente Claude pendiente. El propietario au
 - Corregido: ninguna llamada elimina un preparado por su propio rechazo; publicación por enlace duro hacia un nombre determinista como evidencia (`published`/`lost`); 503 `MAIL_LOST` en vez de éxito cuando falta la evidencia (también en repeticiones); barrido que consulta la base con `lf_invitation_delivery_state` (función nueva en 0006, no integrada, corregida en su sitio) y conserva entregas confirmadas pendientes.
 - Local: lint y tipos limpios; 204 unitarias y 230 coordinación; build correcto; integración de invitaciones 45/45 y LF-030 33/33; navegador de invitaciones 9/9 (18/18). La regresión del COMMIT retrasado y la del preparado perdido fallan contra 315fcde7 y pasan con la corrección.
 - Pendiente: CI del SHA publicado, revisión independiente de Codex del delta y autorización separada de merge. PR #28 DRAFT; sin merge ni auto-merge.
+
+## LF-032 — recuperación segura de contraseña en laboratorio local
+
+- Responsable: Claude. Revisor independiente: Codex, pendiente. Rama `claude/great-hopper-au1q2b`, base `a8aaaa26e6e525fe1ce5869203c685c93d25eb93` (merge del PR #28).
+- LF-031 completed con evidencia Git real: head `b8d988343ede93e2db64e82130edda1cc214df11`, merge `a8aaaa26e6e525fe1ce5869203c685c93d25eb93` (padres `636ac4cd…` y ese head), comprobado en el main real. La fusión la hizo el propietario; la revisión de Codex del último delta de LF-031 constaba como pendiente en los documentos integrados.
+- El propietario autorizó implementar este incremento en un PR DRAFT escribiendo antes contrato y reserva, como excepción puntual a la revisión previa; Codex revisa el PR completo antes de cualquier autorización de merge. No cambia AGENTS.md ni aprueba decisiones de producción (D-003 sigue pendiente).
+- Reserva y contrato registrados antes del código: docs/specs/LF-032.md. Sin correo externo, dependencias nuevas, datos o credenciales productivas, despliegue, IA ni AUTOPILOT; BACKLOG y `execution_enabled=false` intactos.
+- Implementado: configuración de Better Auth (token de recuperación guardado como hash, caducidad 1 h, revocación de sesiones en la misma transacción, invalidación de los demás enlaces tras el cambio), rutas explícitas `request-password-reset` y `reset-password` (solo POST), pantallas `/forgot-password` y `/reset-password`, enlace en el inicio de sesión, pruebas y pasos de CI.
+- Local: lint y tipos limpios; 205 unitarias y 230 coordinación; build correcto; integración de recuperación 10/10 (tres veces) e invitaciones 45/45 e identidad 16/16; navegador de recuperación 3/3 (6/6), base 44/44, identidad 1/1 e invitaciones 9/9. Detalle, decisiones y límites en docs/specs/LF-032.md.
+- CI del candidato `dc1347f9a890228f0c5af2e2df84ac3d51915d30` verde (run 46285484843).
+- Corrección de tres hallazgos de Codex sobre `dc1347f9`, con contrato v2 escrito antes del código (docs/specs/LF-032.md): (1) restablecimientos de una cuenta serializados entre sí y respecto al inicio de sesión con un candado consultivo de PostgreSQL por cuenta en un pool de coordinación aparte (exclusivo para confirmar, compartido para iniciar sesión; Better Auth sigue validando, consumiendo, revocando y escribiendo); (2) la pantalla solo confirma con HTTP 200 y `{status:true}`, cualquier otra respuesta sin rechazo reconocible es incierta y conserva el intento; (3) el intento liga token, contraseña y envíos y un cambio de fragmento no lo borra; descartarlo es explícito.
+- Regresiones nuevas (2 de integración, 2 de navegador) comprobadas: fallan sobre una copia aislada de `dc1347f9` (`[200, 200]` con dos enlaces; sesión con la contraseña anterior superviviente; cuerpo 200 inválido tomado como éxito; intento borrado por el fragmento) y pasan con la corrección: integración de recuperación 12/12 (tres veces), navegador de recuperación 5/5 (10/10 con repetición); regresiones identidad 16/16, invitaciones 45/45, administración 33/33; navegador identidad 1/1 e invitaciones 9/9; 205 unitarias, lint, tipos y build.
+- CI del candidato `1c42d28f0d8b3be7ce415f47253dee7302ffed44` verde (run 46317579040).
+- Corrección v3 del hallazgo de Codex sobre `1c42d28f` (terminar la conexión del candado consultivo dejaba seguir a Better Auth en otra conexión), con contrato v3 escrito antes del código y reserva ampliada a `src/shared/database/migrations/0007_password_recovery.sql` y `scripts/recovery/**`: la coordinación vive dentro de las transacciones que producen los efectos (migración 0007: versión de credencial en la cuenta, sello del enlace, bloqueo de la fila de la cuenta en la primera sentencia de la recuperación y comprobación de versión al insertar cada sesión). Se eliminan el pool de coordinación y los candados consultivos; Better Auth sigue siendo responsable de la autenticación; las dos correcciones de interfaz se mantienen.
+- Regresiones de pérdida (recuperación, inicio de sesión y dos enlaces) fallan sobre una copia aislada de `1c42d28f` y pasan con v3: integración de recuperación 16/16 (cuatro ejecuciones con el código final), navegador 5/5 (10/10); identidad 16/16, invitaciones 45/45, administración 33/33; navegador identidad 1/1 e invitaciones 9/9; 205 unitarias, 230 coordinación, lint, tipos y build. Detalle, fallos propios corregidos y límites en docs/specs/LF-032.md.
+- Pendiente: CI del SHA corregido, revisión de Codex del delta y autorización separada de merge. PR DRAFT; sin merge ni auto-merge.
