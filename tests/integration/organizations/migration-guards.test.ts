@@ -13,15 +13,18 @@ function migrate(extra: Record<string, string> = {}) {
 beforeAll(async () => {
   const text = process.env.ORGANIZATIONS_TEST_ADMIN_URL; if (!text) throw Error("ORGANIZATIONS_TEST_ADMIN_URL required");
   const url = new URL(text); if (!["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) || url.search || url.pathname !== "/lf030_organizations_test") throw Error("Dedicated local database required");
-  const admin = new URL(url); admin.pathname = "/postgres"; maintenance = new Pool({ connectionString: admin.toString(), max: 2 });
+  const admin = new URL(url); admin.pathname = "/postgres"; maintenance = new Pool({ connectionString: admin.toString(), max: 2 }); maintenance.on("error", () => {});
   if ((await maintenance.query("select 1 from pg_database where datname=$1", [DB])).rowCount || (await maintenance.query("select 1 from pg_roles where rolname=any($1)", [[OWNER, RUNTIME, INHERITED]])).rowCount) throw Error("Refusing existing guard database or roles");
   await maintenance.query(`create role ${OWNER} login nosuperuser nocreatedb nocreaterole nobypassrls;create role ${RUNTIME} login noinherit nosuperuser nocreatedb nocreaterole nobypassrls;create role ${INHERITED} nologin nosuperuser nocreatedb nocreaterole nobypassrls`);
   await maintenance.query(`create database ${DB} owner ${OWNER}`); created = true;
-  const target = new URL(url); target.pathname = "/" + DB; db = new Pool({ connectionString: target.toString(), max: 3 });
+  const target = new URL(url); target.pathname = "/" + DB; db = new Pool({ connectionString: target.toString(), max: 3 }); db.on("error", () => {});
   provisioner = new URL(target); provisioner.username = OWNER; provisioner.password = "";
   for (const file of ["identity", "leads", "activity", "analytics"]) { const run = spawnSync(process.execPath, [`scripts/${file}/migrate.mjs`], { env: { ...process.env, IDENTITY_MIGRATION_URL: provisioner.toString(), IDENTITY_RUNTIME_ROLE: RUNTIME }, encoding: "utf8" }); expect(run.status, run.stderr).toBe(0); }
 });
-afterAll(async () => { await db?.end(); if (created) { await maintenance.query(`drop database ${DB} with (force)`); await maintenance.query(`drop role ${INHERITED};drop role ${RUNTIME};drop role ${OWNER}`); } await maintenance?.end(); });
+// A pool without an error listener turns a server-side termination of an idle client into an unhandled exception that fails the whole run
+// (seen once in CI during teardown). Listeners are attached, and teardown waits until the database has no sessions before dropping it.
+async function quiesce() { for (let i = 0; i < 50; i++) { if ((await maintenance.query("select count(*)::int n from pg_stat_activity where datname=$1", [DB])).rows[0].n === 0) return; await new Promise(resolve => setTimeout(resolve, 100)); } }
+afterAll(async () => { await db?.end(); if (created) { await quiesce(); await maintenance.query(`drop database ${DB} with (force)`); await maintenance.query(`drop role ${INHERITED};drop role ${RUNTIME};drop role ${OWNER}`); } await maintenance?.end(); });
 
 test("an old transaction makes the runner fail clearly within the bound, changing nothing and not leaving the database stuck", async () => {
   const old = await db.connect();

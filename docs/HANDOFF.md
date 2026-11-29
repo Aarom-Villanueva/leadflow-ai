@@ -636,6 +636,7 @@ Este registro versionado es la fuente operativa de reservas, no las notas histó
         "tests/integration/invitations/**",
         "tests/invitations-e2e/**",
         "tests/integration/organizations/access.test.ts",
+        "tests/integration/organizations/migration-guards.test.ts",
         "vitest.invitations.config.ts",
         "playwright.invitations.config.ts",
         ".github/workflows/ci.yml"
@@ -1120,4 +1121,5 @@ Responsable ChatGPT; revisión independiente Claude pendiente. El propietario au
 - Cinco hallazgos del PR #28: (1) token y generación únicos en la página de aceptación con identidad de intento conservada; (2) contención del buzón por segmentos y rutas reales; (3) privilegios efectivos sobre la tabla de invitaciones también al repetir 0006; (4) entrega local en dos fases frente a fallo de COMMIT; (5) pruebas de rutas portables. Contrato v1.1 en docs/specs/LF-031.md antes del código. Misma reserva; 0006 se corrige en su sitio (no integrada).
 - Implementado: (1) página de aceptación con generaciones y token de la vista, intento conservado al cambiar el fragmento; (2) contención del buzón por segmentos y rutas reales; (3) privilegios efectivos sobre la tabla de invitaciones y el libro al repetir 0006; (4) entrega local en dos fases ligada a la variante del token; (5) pruebas de rutas portables. Las regresiones fallan contra 20c5a522 en una copia aislada y pasan con la corrección.
 - Local (Node 24.22.2, PostgreSQL 16 descartable, Chromium): lint y tipos limpios; 204 unitarias y 230 coordinación; build estándar dos veces; integración de invitaciones 42/42 e identidad 16/16; navegador base 44/44 e invitaciones 9/9 (27/27 con repeticiones). No ejecutado localmente: comercial, actividad, analítica y administración LF-030 (el código no cambió; lo cubre CI), Windows y PostgreSQL 18. Detalle y límites en docs/specs/LF-031.md.
+- Incidencia de CI: la primera ejecución sobre `b5e44417` falló en la suite de LF-030 (33/33 pasadas pero un error no controlado de terminación de conexión en el desmontaje; los pasos de invitaciones quedaron omitidos). No se reprodujo en local; se aplicó una mitigación (escuchas de `error` y espera de sesiones) y la reserva se extendió con migration-guards de LF-030. Detalle en docs/specs/LF-031.md.
 - Pendiente: CI del SHA publicado, revisión independiente de la corrección y autorización separada de merge. PR #28 DRAFT; sin merge ni auto-merge; BACKLOG, AUTOPILOT y `execution_enabled=false` intactos.
