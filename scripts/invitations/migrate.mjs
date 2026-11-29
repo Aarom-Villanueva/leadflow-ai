@@ -51,7 +51,7 @@ try{
    if(!/commit;\s*$/i.test(sql))throw Error('Transactional migration required');
    // Inside the same transaction: default privileges must not expose the private ledger to the runtime; otherwise everything rolls back.
    const ledgerGuard=`do $$ begin if has_table_privilege('${role}','public.organization_invitations','SELECT,INSERT,UPDATE,DELETE,TRUNCATE') or has_any_column_privilege('${role}','public.organization_invitations','SELECT,INSERT,UPDATE') then raise exception 'Runtime role has privileges on the private invitation table (check default privileges); nothing was applied' using errcode='42501'; end if; end $$;`;
-   await c.query(sql.replace(/commit;\s*$/i,()=>`${ledgerGuard}grant execute on function lf_invitation_create(uuid,uuid,jsonb,text),lf_invitation_revoke(uuid,uuid,jsonb),lf_invitation_list(uuid,timestamptz,uuid,integer),lf_invitation_inspect(text),lf_invitation_accept(uuid,text) to "${role}";insert into app_migrations(version,sha256) values('0006_organization_invitations','${checksum}');commit;`));
+   await c.query(sql.replace(/commit;\s*$/i,()=>`${ledgerGuard}grant execute on function lf_invitation_create(uuid,uuid,jsonb,text),lf_invitation_revoke(uuid,uuid,jsonb),lf_invitation_list(uuid,timestamptz,uuid,integer),lf_invitation_inspect(text),lf_invitation_accept(uuid,text),lf_invitation_delivery_state(text) to "${role}";insert into app_migrations(version,sha256) values('0006_organization_invitations','${checksum}');commit;`));
    console.log('Invitation schema, grants and ledger applied atomically');
   }
  }catch(error){

@@ -4,7 +4,7 @@ import { join, sep } from "node:path";
 import { afterAll, expect, test } from "vitest";
 import { acceptInput, inviteInput, normalizedEmail, revokeInput, tokenShape } from "../../../src/modules/invitations/contracts";
 import { hashToken, newToken } from "../../../src/modules/invitations/service";
-import { digest, discardStagedMail, invitationLink, localMailAvailable, localMailDirectory, publishStagedMail, readStagedMail, sendLocalMail, stageLocalMail, sweepStagedMail, verificationLink, within } from "../../../src/modules/identity/local-mail";
+import { digest, discardStagedMail, invitationLink, localMailAvailable, localMailDirectory, publishStagedMail, readStagedMail, removeStagedFile, sendLocalMail, stageLocalMail, staleStagedMail, verificationLink, within } from "../../../src/modules/identity/local-mail";
 const id = "12345678-1234-4234-8234-123456789abc";
 test("addresses are trimmed and lower-cased; hostile or malformed ones are rejected", () => {
   expect(normalizedEmail.parse("  Persona@Ejemplo.COM ")).toBe("persona@ejemplo.com");
@@ -69,20 +69,24 @@ test("refused or unavailable adapters write nothing, neither staged nor final, a
   await expect(sendLocalMail(message, { APP_ORIGIN: "https://app.example.com", LOCAL_MAIL_OUTBOX_DIR: join(base, "outside", "buzon") }, repo)).rejects.toThrow("Local mail is not available");
   expect(readdirSync(repo).sort()).toEqual(before); expect(existsSync(join(repo, "..review-outbox"))).toBe(false); expect(existsSync(join(base, "outside", "buzon"))).toBe(false);
 });
-test("two-phase delivery: staged messages are invisible until published, the oldest is reused, each variant publishes only itself, once, and stale ones are swept", async () => {
+test("two-phase delivery: staged messages are invisible until published, the oldest is reused, publication leaves evidence and only the database decides removal", async () => {
   const { base, repo, env } = world(), dir = join(base, "outside", "buzon"), e = env(dir), key = digest("org|actor|req"), payload = digest('{"email":"a@b.co"}'), other = digest("otra carga"), v1 = digest("T1"), v2 = digest("T2");
   const first = { to: "a@b.co", kind: "invitation" as const, subject: "s", text: "uno #token=" + "B".repeat(43) }, second = { ...first, text: "dos #token=" + "C".repeat(43) }; const visible = () => (existsSync(dir) ? readdirSync(dir).filter(name => name.endsWith(".json")) : []);
   expect(readStagedMail(key, payload, e, repo)).toBeUndefined(); stageLocalMail(first, key, payload, v1, e, repo); stageLocalMail({ ...first, text: "repetido" }, key, payload, v1, e, repo);
   expect(readStagedMail(key, payload, e, repo)).toEqual({ message: first, variant: v1 }); expect(readStagedMail(key, other, e, repo)).toBeUndefined(); expect(visible()).toEqual([]);
   utimesSync(join(dir, "staging", `${key}.${payload}.${v1}.json`), new Date(Date.now() - 5000), new Date(Date.now() - 5000)); stageLocalMail(second, key, payload, v2, e, repo);
   expect(readStagedMail(key, payload, e, repo)).toEqual({ message: first, variant: v1 });
-  expect(publishStagedMail(key, payload, v1, e, repo)).toBe(true); expect(visible()).toHaveLength(1); expect(JSON.parse(readFileSync(join(dir, visible()[0]), "utf8"))).toEqual(first);
-  expect(publishStagedMail(key, payload, v1, e, repo)).toBe(false); expect(visible()).toHaveLength(1);
-  // A late variant never gets published through the first one's name: a slow request that holds v1 cannot publish v2's message.
-  expect(readStagedMail(key, payload, e, repo)).toEqual({ message: second, variant: v2 }); expect(publishStagedMail(key, payload, v1, e, repo)).toBe(false); expect(visible()).toHaveLength(1);
-  discardStagedMail(key, payload, v2, e, repo); expect(readStagedMail(key, payload, e, repo)).toBeUndefined(); expect(publishStagedMail(key, payload, v2, e, repo)).toBe(false);
+  // Publication is evidence-based: the published file has a deterministic name, so a later call recognises a completed delivery.
+  expect(publishStagedMail(key, payload, v1, e, repo)).toBe("published"); expect(visible()).toEqual([`invitation-${key}.${payload}.${v1}.json`]); expect(JSON.parse(readFileSync(join(dir, visible()[0]), "utf8"))).toEqual(first);
+  expect(publishStagedMail(key, payload, v1, e, repo)).toBe("published"); expect(visible()).toHaveLength(1);
+  // A late variant is never published through the first one's name; a variant with neither prepared nor published file is "lost".
+  expect(readStagedMail(key, payload, e, repo)).toEqual({ message: second, variant: v2 });
+  discardStagedMail(key, payload, v2, e, repo); expect(readStagedMail(key, payload, e, repo)).toBeUndefined(); expect(publishStagedMail(key, payload, v2, e, repo)).toBe("lost"); expect(visible()).toHaveLength(1);
+  // Old prepared messages are only listed: removal is decided by the caller that knows the database.
   stageLocalMail(first, digest("viejo"), payload, v1, e, repo); const old = join(dir, "staging", `${digest("viejo")}.${payload}.${v1}.json`), past = new Date(Date.now() - 48 * 3600 * 1000); utimesSync(old, past, past);
-  stageLocalMail(first, digest("nuevo"), payload, v1, e, repo); sweepStagedMail(e, repo); expect(existsSync(old)).toBe(false); expect(readStagedMail(digest("nuevo"), payload, e, repo)?.message).toEqual(first);
+  stageLocalMail(first, digest("nuevo"), payload, v1, e, repo); const stale = staleStagedMail(e, repo);
+  expect(stale.map(entry => entry.path)).toEqual([old]); expect(stale[0]).toMatchObject({ key: digest("viejo"), payload, variant: v1, message: first, published: false }); expect(existsSync(old)).toBe(true);
+  removeStagedFile(stale[0], e, repo); expect(existsSync(old)).toBe(false); removeStagedFile({ ...stale[0], path: join(dir, "..", "fuera.json") }, e, repo);
   for (const bad of ["../x", "no-hex", "A".repeat(64)]) expect(() => stageLocalMail(first, bad, payload, v1, e, repo)).toThrow(); expect(() => stageLocalMail(first, key, payload, "../x", e, repo)).toThrow();
   expect(readdirSync(join(dir, "staging")).filter(name => name.endsWith(".tmp"))).toEqual([]); expect(visible()).toHaveLength(1);
 });

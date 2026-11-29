@@ -172,6 +172,12 @@ begin
  return result||jsonb_build_object('replayed',false);
 end;$$;
 
+-- Delivery sweep (local lab): effective state of the invitation that owns a token hash, or null. Receives only a hash of a 256-bit token.
+create function lf_invitation_delivery_state(p_token_hash text) returns text language sql security definer set search_path=pg_catalog as $$
+ select case when i.status='pending' and i.expires_at<=clock_timestamp() then 'expired' else i.status end
+ from public.organization_invitations i where p_token_hash~'^[a-f0-9]{64}$' and i.token_hash=p_token_hash
+$$;
+
 -- Administration audit now also lists the invitation events (same body as 0005 plus three actions).
 create or replace function lf_admin_audit(p_org uuid,p_at timestamptz,p_id uuid,p_limit integer) returns jsonb
 language plpgsql security definer set search_path=pg_catalog as $$
@@ -189,5 +195,5 @@ begin
  return result;
 end;$$;
 
-revoke all on function lf_invitation_guard(),lf_invitation_create(uuid,uuid,jsonb,text),lf_invitation_revoke(uuid,uuid,jsonb),lf_invitation_list(uuid,timestamptz,uuid,integer),lf_invitation_inspect(text),lf_invitation_accept(uuid,text) from public;
+revoke all on function lf_invitation_guard(),lf_invitation_create(uuid,uuid,jsonb,text),lf_invitation_revoke(uuid,uuid,jsonb),lf_invitation_list(uuid,timestamptz,uuid,integer),lf_invitation_inspect(text),lf_invitation_accept(uuid,text),lf_invitation_delivery_state(text) from public;
 commit;

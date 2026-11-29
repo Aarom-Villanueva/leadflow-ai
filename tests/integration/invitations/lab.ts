@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,7 +19,7 @@ export const authCall = (path: string, user: User | undefined, body: unknown = {
 /** Local outbox: a temporary directory outside the repository, read straight from the file system (there is no HTTP mailbox). */
 export function mailbox() {
   const dir = mkdtempSync(join(tmpdir(), "lf031-mail-")); process.env.LOCAL_MAIL_OUTBOX_DIR = dir;
-  const all = (): Mail[] => readdirSync(dir).filter(file => file.endsWith(".json")).sort().map(file => JSON.parse(readFileSync(join(dir, file), "utf8")) as Mail);
+  const all = (): Mail[] => readdirSync(dir).filter(file => file.endsWith(".json")).map(file => ({ file, at: statSync(join(dir, file)).mtimeMs })).sort((a, b) => a.at - b.at || (a.file < b.file ? -1 : 1)).map(({ file }) => JSON.parse(readFileSync(join(dir, file), "utf8")) as Mail);
   return { dir, all, to: (address: string, kind?: string) => all().filter(m => m.to === address && (!kind || m.kind === kind)), remove: () => rmSync(dir, { recursive: true, force: true }) };
 }
 export const tokenIn = (mail: Mail) => /#token=([A-Za-z0-9_.-]+)/.exec(mail.text)![1];

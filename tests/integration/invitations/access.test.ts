@@ -38,7 +38,7 @@ afterAll(async () => { await runtime?.end(); await admin?.end(); mail?.remove();
 test("0006 leaves the invitation table private and its functions trusted, with fixed search_path and no PUBLIC execute", async () => {
   expect((await admin.query("select has_table_privilege('lf031_test_runtime','organization_invitations','SELECT,INSERT,UPDATE,DELETE,TRUNCATE') p,has_any_column_privilege('lf031_test_runtime','organization_invitations','SELECT,INSERT,UPDATE') c")).rows[0]).toEqual({ p: false, c: false });
   const rows = (await admin.query("select proname,prosecdef,proconfig,has_function_privilege('lf031_test_runtime',oid,'EXECUTE') runtime from pg_proc where pronamespace='public'::regnamespace and proname like 'lf_invitation_%' order by proname")).rows;
-  expect(rows.map(r => r.proname)).toEqual(["lf_invitation_accept", "lf_invitation_create", "lf_invitation_guard", "lf_invitation_inspect", "lf_invitation_list", "lf_invitation_revoke"]);
+  expect(rows.map(r => r.proname)).toEqual(["lf_invitation_accept", "lf_invitation_create", "lf_invitation_delivery_state", "lf_invitation_guard", "lf_invitation_inspect", "lf_invitation_list", "lf_invitation_revoke"]);
   for (const row of rows) { expect(row.proconfig).toContain("search_path=pg_catalog"); expect(row.runtime).toBe(row.proname !== "lf_invitation_guard"); }
   expect(await count("select count(*)::int n from pg_proc p, lateral aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a where pronamespace='public'::regnamespace and proname like 'lf_invitation_%' and grantee=0 and privilege_type='EXECUTE'")).toBe(0);
   expect((await admin.query("select relrowsecurity r from pg_class where relname='organization_invitations'")).rows[0].r).toBe(true);

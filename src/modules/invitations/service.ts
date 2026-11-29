@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import type { Pool } from "pg";
 import { withActor } from "@/shared/database/runtime";
-import { digest, discardStagedMail, invitationLink, publishStagedMail, readStagedMail, stageLocalMail, sweepStagedMail } from "@/modules/identity/local-mail";
+import { digest, discardStagedMail, invitationLink, MailLost, publishedFor, publishStagedMail, readStagedMail, removeStagedFile, stageLocalMail, staleStagedMail } from "@/modules/identity/local-mail";
 import { identityConfig } from "@/modules/identity/config";
 import { acceptInput, inspectInput, inviteInput, invitationCursor, pageInput, revokeInput, tokenShape, type InvitationItem, type InvitationPreview, type InvitationReceipt } from "./contracts";
 export class InvitationError extends Error { constructor(public status: number, public code: string) { super(code); } }
@@ -14,6 +14,22 @@ const org = (value: string) => { if (!z.uuid().safeParse(value).success) throw n
 const strip = ({ replayed, hashMatches, ...receipt }: Stored) => { void replayed; void hashMatches; return receipt as InvitationReceipt; };
 const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
+/**
+ * Barrido consciente de la base (contrato v1.2, regla 4): un preparado antiguo se elimina solo si ya está publicado, o si su token no pertenece a
+ * una invitación pendiente. Una entrega confirmada aún pendiente nunca se elimina. Mejor esfuerzo: un fallo no afecta a la solicitud.
+ */
+export async function sweepPreparedInvitations(db: Pool, maxAge?: number): Promise<void> {
+  for (const entry of staleStagedMail(undefined, undefined, maxAge)) {
+    try {
+      const token = entry.message && tokenOf(entry.message.text);
+      if (!entry.published && token) {
+        const state = (await db.query<{ state: string | null }>("select lf_invitation_delivery_state($1) as state", [hashToken(token)])).rows[0].state;
+        if (state === "pending") continue;
+      }
+      removeStagedFile(entry);
+    } catch { /* keep it: the next sweep decides */ }
+  }
+}
 /** Token de 43 caracteres base64url dentro del enlace del mensaje preparado. */
 const tokenOf = (text: string) => /#token=([A-Za-z0-9_-]{43})\b/.exec(text)?.[1];
 /**
@@ -23,7 +39,7 @@ const tokenOf = (text: string) => /#token=([A-Za-z0-9_-]{43})\b/.exec(text)?.[1]
  */
 export async function createInvitation(db: Pool, actor: string, organization: string, raw: unknown): Promise<{ receipt: InvitationReceipt; created: boolean }> {
   const id = org(organization), { requestId, email, role } = inviteInput.parse(raw);
-  sweepStagedMail();
+  await sweepPreparedInvitations(db);
   const key = digest(`${id}|${actor}|${requestId}`), payload = digest(JSON.stringify({ email, role }));
   let staged = readStagedMail(key, payload);
   if (!staged) {
@@ -33,17 +49,13 @@ export async function createInvitation(db: Pool, actor: string, organization: st
   }
   const token = staged && tokenOf(staged.message.text); if (!staged || !token) throw new InvitationError(503, "MAIL_UNAVAILABLE");
   const variant = staged.variant;
-  let executed = false, stored: Stored;
-  try {
-    stored = await withActor(db, actor, async client => { const value = (await client.query<{ value: Stored }>("select lf_invitation_create($1,$2,$3::jsonb,$4) as value", [id, requestId, JSON.stringify({ email, role }), hashToken(token)])).rows[0].value; executed = true; return value; });
-  } catch (error) {
-    // Rejected before the COMMIT: nothing will exist for this request, so the prepared message is dropped. After the function ran the outcome of the
-    // COMMIT is unknown: the prepared message stays and an identical retry decides (same token, same key).
-    if (!executed) discardStagedMail(key, payload, variant);
-    throw error;
-  }
-  if (stored.replayed && !stored.hashMatches) discardStagedMail(key, payload, variant);
-  else publishStagedMail(key, payload, variant);
+  // A rejection of THIS call never removes the prepared message: a concurrent call with the same actor, key and payload may already have
+  // committed this very request (contrato v1.2, regla 1). Only the database can tell, through a mismatching replay or the sweep.
+  const stored = await withActor(db, actor, async client => (await client.query<{ value: Stored }>("select lf_invitation_create($1,$2,$3::jsonb,$4) as value", [id, requestId, JSON.stringify({ email, role }), hashToken(token)])).rows[0].value);
+  // A mismatching replay means the stored invitation belongs to an earlier token of this same request: this call's prepared message is never
+  // needed. Delivery is complete only if a message for this request was published; otherwise the original prepared message was lost.
+  if (stored.replayed && !stored.hashMatches) { discardStagedMail(key, payload, variant); if (!publishedFor(key, payload)) throw new MailLost(); }
+  else if (publishStagedMail(key, payload, variant) === "lost") throw new MailLost();
   return { receipt: strip(stored), created: !stored.replayed };
 }
 export async function revokeInvitation(db: Pool, actor: string, organization: string, invitationId: string, raw: unknown): Promise<InvitationReceipt> {

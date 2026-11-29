@@ -2,7 +2,7 @@ import { z } from "zod";
 import { identityAuth } from "@/modules/identity/auth";
 import { hasTrustedOrigin, identityConfig } from "@/modules/identity/config";
 import { boundedBody, consumeIdentityAttempt, safeError } from "@/modules/identity/http";
-import { MailDeliveryPending, MailUnavailable } from "@/modules/identity/local-mail";
+import { MailDeliveryPending, MailLost, MailUnavailable } from "@/modules/identity/local-mail";
 import { identityPool } from "@/shared/database/runtime";
 import { acceptInvitation, createInvitation, inspectInvitation, InvitationError, listInvitations, revokeInvitation } from "./service";
 export type InvitationResource = "list" | "create" | "revoke" | "inspect" | "accept";
@@ -14,7 +14,7 @@ const MESSAGES: Record<string, string> = {
   PENDING_EXISTS: "Ya hay una invitación pendiente para esa dirección.", TOO_MANY_PENDING: "Hay demasiadas invitaciones pendientes. Revoca alguna antes de invitar.",
   VERSION_CONFLICT: "La invitación cambió. Recarga los datos antes de intentarlo de nuevo.", ALREADY_ACCEPTED: "La invitación ya fue aceptada.", INVALID_STATE: "La invitación ya no puede revocarse.",
   TOKEN_USED: "Esta invitación ya se usó.", REVOKED: "Esta invitación fue revocada.", EXPIRED: "Esta invitación venció.", INVITER_NOT_AUTHORIZED: "Quien te invitó ya no puede conceder acceso. Pide una invitación nueva.",
-  MAIL_PENDING: "La invitación se guardó, pero el correo local aún no se entregó. Reintenta el mismo intento para completarlo.", IDEMPOTENCY_CONFLICT: "Esa solicitud ya se usó con otros datos.", RECIPIENT_MISMATCH: "Esta invitación es para otra dirección de correo.", EMAIL_NOT_VERIFIED: "Verifica tu correo antes de aceptar.",
+  MAIL_LOST: "La invitación se guardó, pero su correo local se perdió y no puede entregarse. Revócala e invita de nuevo.", MAIL_PENDING: "La invitación se guardó, pero el correo local aún no se entregó. Reintenta el mismo intento para completarlo.", IDEMPOTENCY_CONFLICT: "Esa solicitud ya se usó con otros datos.", RECIPIENT_MISMATCH: "Esta invitación es para otra dirección de correo.", EMAIL_NOT_VERIFIED: "Verifica tu correo antes de aceptar.",
 };
 export async function invitationRequest(request: Request, resource: InvitationResource, organization = "", invitation = "") {
   try {
@@ -45,6 +45,7 @@ export async function invitationRequest(request: Request, resource: InvitationRe
     let status = error instanceof InvitationError ? error.status : 503, code = error instanceof InvitationError ? error.code : "DEPENDENCY_UNAVAILABLE";
     if (error instanceof MailUnavailable) { status = 503; code = "MAIL_UNAVAILABLE"; }
     if (error instanceof MailDeliveryPending) { status = 503; code = "MAIL_PENDING"; }
+    if (error instanceof MailLost) { status = 503; code = "MAIL_LOST"; }
     if (error instanceof z.ZodError || ["22023", "22021", "22P05", "22P02", "22003"].includes(pg.code ?? "")) { status = 422; code = "INVALID_INPUT"; }
     if (pg.code === "P0002") { status = 404; code = "NOT_FOUND"; }
     if (pg.code === "42501") { status = 403; code = "FORBIDDEN"; }

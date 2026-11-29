@@ -1,13 +1,13 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { randomUUID } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { Pool } from "pg";
 const origin = "http://127.0.0.1:4315", headers = { origin }, PASSWORD = "Synthetic-browser-password-031!";
 type Mail = { to: string; kind: string; text: string };
 const outbox = () => process.env.LOCAL_MAIL_OUTBOX_DIR!;
-const mails = (to: string, kind: string) => readdirSync(outbox()).filter(f => f.endsWith(".json")).sort().map(f => JSON.parse(readFileSync(join(outbox(), f), "utf8")) as Mail).filter(m => m.to === to && m.kind === kind);
+const mails = (to: string, kind: string) => readdirSync(outbox()).filter(f => f.endsWith(".json")).map(f => ({ f, at: statSync(join(outbox(), f)).mtimeMs })).sort((a, b) => a.at - b.at || (a.f < b.f ? -1 : 1)).map(({ f }) => JSON.parse(readFileSync(join(outbox(), f), "utf8")) as Mail).filter(m => m.to === to && m.kind === kind);
 const link = (to: string, kind: string) => /(http:\/\/[^\s]+)/.exec(mails(to, kind).at(-1)!.text)![1];
 function lab() { const text = process.env.INVITATIONS_TEST_ADMIN_URL; if (!text) throw Error("Dedicated invitations test database required"); const u = new URL(text); if (!["127.0.0.1", "localhost", "[::1]"].includes(u.hostname) || u.search || u.pathname !== "/lf031_invitations_test") throw Error("Unsafe test database"); return new Pool({ connectionString: text }); }
 async function account(page: Page | BrowserContext, label: string) { const suffix = randomUUID().slice(0, 8), email = `${label}-${suffix}@invitations-browser.invalid`.toLowerCase(); const r = await page.request.post("/api/auth/sign-up/email", { headers, data: { name: `${label} ${suffix}`, email, password: PASSWORD } }); expect(r.status()).toBe(200); return { email, id: (await r.json()).user.id as string, name: `${label} ${suffix}` }; }
