@@ -43,6 +43,8 @@ test("invalid or incomplete links, the generic answer for unknown addresses and 
   await page.goto("/reset-password"); await expect(page.getByText("Falta el enlace de recuperación")).toBeVisible();
   await page.goto("/reset-password#token=" + "A".repeat(24)); await page.getByLabel(/^Contraseña nueva/).fill(NEW); await page.getByLabel("Repite la contraseña nueva").fill(NEW); await page.getByRole("button", { name: "Cambiar contraseña" }).click();
   await expect(page.getByText(/no es válido/)).toBeVisible(); await expect(page.getByRole("link", { name: "Pedir otro enlace" })).toBeVisible(); await noViolations(page);
+  // The limiter counts per fixed minute (database clock, same machine): the four requests start with at least 20 s left in the window.
+  const left = 60000 - (Date.now() % 60000); if (left < 20000) await page.waitForTimeout(left + 100);
   const unknown = `nadie-${randomUUID().slice(0, 8)}@recovery-browser.invalid`; await askFor(page, unknown); await askFor(page, unknown); await askFor(page, unknown);
   await page.goto("/forgot-password"); await page.getByLabel("Correo").fill(unknown); await page.getByRole("button", { name: "Enviar enlace" }).click(); await expect(page.getByText("Demasiados intentos. Espera un minuto.")).toBeVisible(); await noViolations(page);
 });
