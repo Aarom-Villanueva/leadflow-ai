@@ -58,3 +58,24 @@ test("with compatible privileges it applies once on the populated schema, repeat
   await lab.admin.query(`grant update on memberships to ${RUNTIME}`); try { const result = run(); expect(result.ok).toBe(false); expect(result.err).toContain("memberships UPDATE"); } finally { await lab.admin.query(`revoke update on memberships from ${RUNTIME}`); }
   expect(run().ok).toBe(true);
 });
+
+const repeat: [string, string, string, string, string][] = [
+  ["direct read of the invitation table", `grant select on organization_invitations to ${RUNTIME}`, `revoke select on organization_invitations from ${RUNTIME}`, "organization_invitations SELECT (the runtime role itself)", "organization_invitations"],
+  ["column-level read", `grant select(email) on organization_invitations to ${RUNTIME}`, `revoke select(email) on organization_invitations from ${RUNTIME}`, "organization_invitations SELECT (column-level grant)", "organization_invitations"],
+  ["column-level write", `grant update(role) on organization_invitations to ${RUNTIME}`, `revoke update(role) on organization_invitations from ${RUNTIME}`, "organization_invitations UPDATE (column-level grant)", "organization_invitations"],
+  ["PUBLIC read", "grant select on organization_invitations to public", "revoke select on organization_invitations from public", "organization_invitations SELECT (PUBLIC)", "organization_invitations"],
+  ["PUBLIC write", "grant insert on organization_invitations to public", "revoke insert on organization_invitations from public", "organization_invitations INSERT (PUBLIC)", "organization_invitations"],
+  ["inherited write", `grant update on organization_invitations to ${INHERITED}; grant ${INHERITED} to ${RUNTIME} with inherit true`, `revoke ${INHERITED} from ${RUNTIME}; revoke update on organization_invitations from ${INHERITED}`, `organization_invitations UPDATE (inherited from role ${INHERITED})`, "organization_invitations"],
+  ["inherited read", `grant select on organization_invitations to ${INHERITED}; grant ${INHERITED} to ${RUNTIME} with inherit true`, `revoke ${INHERITED} from ${RUNTIME}; revoke select on organization_invitations from ${INHERITED}`, `organization_invitations SELECT (inherited from role ${INHERITED})`, "organization_invitations"],
+  ["direct delete and truncate", `grant delete,truncate on organization_invitations to ${RUNTIME}`, `revoke delete,truncate on organization_invitations from ${RUNTIME}`, "organization_invitations DELETE (the runtime role itself)", "organization_invitations"],
+  ["direct read of the private ledger", `grant select on organization_admin_requests to ${RUNTIME}`, `revoke select on organization_admin_requests from ${RUNTIME}`, "organization_admin_requests SELECT (the runtime role itself)", "organization_admin_requests"],
+];
+for (const [label, grant, cleanup, expected, table] of repeat) test(`repeating 0006 re-checks effective privileges and aborts without revoking: ${label}`, async () => {
+  expect(run().ok).toBe(true); expect(await state()).toMatchObject({ n: 1, f: true });
+  await lab.admin.query(grant);
+  try {
+    const result = run(); expect(result.ok).toBe(false); expect(result.err).toContain(expected); expect(result.err).toMatch(/Nothing was changed or revoked/); expect(result.err).not.toMatch(/already applied/);
+    const held = await lab.admin.query(`select has_table_privilege('${RUNTIME}','${table}','SELECT,INSERT,UPDATE,DELETE,TRUNCATE') or has_any_column_privilege('${RUNTIME}','${table}','SELECT,INSERT,UPDATE') p`); expect(held.rows[0].p).toBe(true);
+  } finally { await lab.admin.query(cleanup); }
+  const clean = run(); expect(clean.ok, clean.err).toBe(true); expect(clean.out).toContain("already applied");
+});

@@ -13,11 +13,15 @@ const read=name=>readFileSync(new URL('../../src/shared/database/migrations/'+na
 const hash=value=>createHash('sha256').update(value).digest('hex');
 const sql=read('0006_organization_invitations.sql'),checksum=hash(sql),pool=new pg.Pool({connectionString:text,max:1});
 // The runtime must change these tables only through the trusted functions. Effective privileges include inherited roles, PUBLIC and column grants.
-const guarded=['organizations','memberships','organization_audit','organization_admin_requests'],writes=['INSERT','UPDATE','DELETE','TRUNCATE'];
-async function assertNoDirectWrites(c){
+const writes=['INSERT','UPDATE','DELETE','TRUNCATE'],everything=['SELECT',...writes];
+// Existing tables the runtime may read (RLS) but never write, and private tables it must not touch at all (functions only).
+const guarded=[['organizations',writes],['memberships',writes],['organization_audit',writes],['organization_admin_requests',everything],['organization_invitations',everything]];
+async function assertNoDirectPrivileges(c){
  const found=[];
- for(const table of guarded)for(const privilege of writes){
-  const effective=await c.query("select has_table_privilege($1,$2::regclass,$3) as t,($3 in('INSERT','UPDATE') and has_any_column_privilege($1,$2::regclass,$3)) as c",[role,'public.'+table,privilege]);
+ for(const [table,privileges] of guarded)for(const privilege of privileges){
+  // organization_invitations does not exist before the first application; every other guarded table is required by 0005.
+  if(!(await c.query('select to_regclass($1) as t',['public.'+table])).rows[0].t)continue;
+  const effective=await c.query("select has_table_privilege($1,$2::regclass,$3) as t,($3 in('SELECT','INSERT','UPDATE') and has_any_column_privilege($1,$2::regclass,$3)) as c",[role,'public.'+table,privilege]);
   if(!effective.rows[0].t&&!effective.rows[0].c)continue;
   const via=await c.query(`select distinct case when a.grantee=0 then 'PUBLIC' when a.grantee=r.oid then 'the runtime role itself' else 'inherited from role '||g.rolname end as source
    from pg_class k cross join pg_roles r cross join lateral aclexplode(coalesce(k.relacl,acldefault('r',k.relowner))) a left join pg_roles g on g.oid=a.grantee
@@ -25,7 +29,7 @@ async function assertNoDirectWrites(c){
   const sources=via.rows.map(row=>row.source);
   found.push(table+' '+privilege+' ('+(sources.length?sources.join(', '):'column-level grant')+')');
  }
- if(found.length)throw Error('Runtime role "'+role+'" has direct write privileges that the organization administration and invitation design forbids: '+found.join('; ')+'. Nothing was changed or revoked. Review what depends on them, revoke them explicitly as the database owner, and run this migration again.');
+ if(found.length)throw Error('Runtime role "'+role+'" has direct privileges that the organization administration and invitation design forbids: '+found.join('; ')+'. Nothing was changed or revoked. Review what depends on them, revoke them explicitly as the database owner, and run this migration again.');
 }
 try{
  const c=await pool.connect();
@@ -36,7 +40,7 @@ try{
   if(owned.rows[0].n!==7)throw Error('Original provisioner and prior schema required');
   const roles=await c.query("select rolsuper or rolbypassrls or rolcreatedb or rolcreaterole or pg_has_role(rolname,current_user,'MEMBER') or exists(select 1 from pg_roles p where pg_has_role($1,p.oid,'MEMBER') and(p.rolsuper or p.rolbypassrls or p.rolcreatedb or p.rolcreaterole)) as unsafe from pg_roles where rolname=$1",[role]);
   if(roles.rows.length!==1||roles.rows[0].unsafe)throw Error('Separate unprivileged runtime required');
-  await assertNoDirectWrites(c);
+  await assertNoDirectPrivileges(c);
   const prior=await c.query("select sha256 from app_migrations where version='0005_organization_admin'");
   if(prior.rows[0]?.sha256!==hash(read('0005_organization_admin.sql')))throw Error('Matching 0005 required');
   const old=await c.query("select sha256 from app_migrations where version='0006_organization_invitations'");

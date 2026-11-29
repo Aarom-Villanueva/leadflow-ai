@@ -2,26 +2,48 @@ import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import type { Pool } from "pg";
 import { withActor } from "@/shared/database/runtime";
-import { invitationLink, sendLocalMail } from "@/modules/identity/local-mail";
+import { digest, discardStagedMail, invitationLink, publishStagedMail, readStagedMail, stageLocalMail, sweepStagedMail } from "@/modules/identity/local-mail";
 import { identityConfig } from "@/modules/identity/config";
 import { acceptInput, inspectInput, inviteInput, invitationCursor, pageInput, revokeInput, tokenShape, type InvitationItem, type InvitationPreview, type InvitationReceipt } from "./contracts";
 export class InvitationError extends Error { constructor(public status: number, public code: string) { super(code); } }
-type Stored = InvitationReceipt & { replayed: boolean };
+type Stored = InvitationReceipt & { replayed: boolean; hashMatches: boolean };
 /** El token en claro solo existe aquí y en el mensaje local; la base guarda únicamente este hash. */
 export const hashToken = (token: string) => createHash("sha256").update(token, "utf8").digest("hex");
 export const newToken = () => randomBytes(32).toString("base64url");
 const org = (value: string) => { if (!z.uuid().safeParse(value).success) throw new InvitationError(404, "NOT_FOUND"); return value.toLowerCase(); };
-const strip = ({ replayed, ...receipt }: Stored) => { void replayed; return receipt as InvitationReceipt; };
+const strip = ({ replayed, hashMatches, ...receipt }: Stored) => { void replayed; void hashMatches; return receipt as InvitationReceipt; };
 const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
+/** Token de 43 caracteres base64url dentro del enlace del mensaje preparado. */
+const tokenOf = (text: string) => /#token=([A-Za-z0-9_-]{43})\b/.exec(text)?.[1];
+/**
+ * Entrega en dos fases (docs/specs/LF-031.md, «Correcciones…», punto 4): se prepara el mensaje, se confirma la base y solo entonces se
+ * publica. Un fallo del COMMIT deja el preparado sin publicar y repetir la misma clave reutiliza su token; un fallo de publicación tras el
+ * COMMIT devuelve `MailDeliveryPending` y repetir la misma clave publica exactamente un correo.
+ */
 export async function createInvitation(db: Pool, actor: string, organization: string, raw: unknown): Promise<{ receipt: InvitationReceipt; created: boolean }> {
-  const id = org(organization), { requestId, email, role } = inviteInput.parse(raw), token = newToken();
-  const stored = await withActor(db, actor, async client => {
-    const value = (await client.query<{ value: Stored }>("select lf_invitation_create($1,$2,$3::jsonb,$4) as value", [id, requestId, JSON.stringify({ email, role }), hashToken(token)])).rows[0].value;
-    // The message is handed over inside the transaction: if delivery fails nothing is stored; an identical retry sends nothing again.
-    if (!value.replayed) await sendLocalMail({ to: email, kind: "invitation", subject: "Invitación a una organización en LeadFlow AI", text: `Te invitaron a unirte con el rol ${role}. Abre este enlace con la cuenta de esta dirección: ${invitationLink(identityConfig(process.env).origin, token)}` });
-    return value;
-  });
+  const id = org(organization), { requestId, email, role } = inviteInput.parse(raw);
+  sweepStagedMail();
+  const key = digest(`${id}|${actor}|${requestId}`), payload = digest(JSON.stringify({ email, role }));
+  let staged = readStagedMail(key, payload);
+  if (!staged) {
+    const fresh = newToken(), message = { to: email, kind: "invitation" as const, subject: "Invitación a una organización en LeadFlow AI", text: `Te invitaron a unirte con el rol ${role}. Abre este enlace con la cuenta de esta dirección: ${invitationLink(identityConfig(process.env).origin, fresh)}` };
+    stageLocalMail(message, key, payload, digest(fresh));
+    staged = readStagedMail(key, payload); // the oldest prepared message wins, so racing identical requests converge on one token
+  }
+  const token = staged && tokenOf(staged.message.text); if (!staged || !token) throw new InvitationError(503, "MAIL_UNAVAILABLE");
+  const variant = staged.variant;
+  let executed = false, stored: Stored;
+  try {
+    stored = await withActor(db, actor, async client => { const value = (await client.query<{ value: Stored }>("select lf_invitation_create($1,$2,$3::jsonb,$4) as value", [id, requestId, JSON.stringify({ email, role }), hashToken(token)])).rows[0].value; executed = true; return value; });
+  } catch (error) {
+    // Rejected before the COMMIT: nothing will exist for this request, so the prepared message is dropped. After the function ran the outcome of the
+    // COMMIT is unknown: the prepared message stays and an identical retry decides (same token, same key).
+    if (!executed) discardStagedMail(key, payload, variant);
+    throw error;
+  }
+  if (stored.replayed && !stored.hashMatches) discardStagedMail(key, payload, variant);
+  else publishStagedMail(key, payload, variant);
   return { receipt: strip(stored), created: !stored.replayed };
 }
 export async function revokeInvitation(db: Pool, actor: string, organization: string, invitationId: string, raw: unknown): Promise<InvitationReceipt> {

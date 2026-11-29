@@ -7,7 +7,7 @@ import { Pool } from "pg";
 const origin = "http://127.0.0.1:4315", headers = { origin }, PASSWORD = "Synthetic-browser-password-031!";
 type Mail = { to: string; kind: string; text: string };
 const outbox = () => process.env.LOCAL_MAIL_OUTBOX_DIR!;
-const mails = (to: string, kind: string) => readdirSync(outbox()).sort().map(f => JSON.parse(readFileSync(join(outbox(), f), "utf8")) as Mail).filter(m => m.to === to && m.kind === kind);
+const mails = (to: string, kind: string) => readdirSync(outbox()).filter(f => f.endsWith(".json")).sort().map(f => JSON.parse(readFileSync(join(outbox(), f), "utf8")) as Mail).filter(m => m.to === to && m.kind === kind);
 const link = (to: string, kind: string) => /(http:\/\/[^\s]+)/.exec(mails(to, kind).at(-1)!.text)![1];
 function lab() { const text = process.env.INVITATIONS_TEST_ADMIN_URL; if (!text) throw Error("Dedicated invitations test database required"); const u = new URL(text); if (!["127.0.0.1", "localhost", "[::1]"].includes(u.hostname) || u.search || u.pathname !== "/lf031_invitations_test") throw Error("Unsafe test database"); return new Pool({ connectionString: text }); }
 async function account(page: Page | BrowserContext, label: string) { const suffix = randomUUID().slice(0, 8), email = `${label}-${suffix}@invitations-browser.invalid`.toLowerCase(); const r = await page.request.post("/api/auth/sign-up/email", { headers, data: { name: `${label} ${suffix}`, email, password: PASSWORD } }); expect(r.status()).toBe(200); return { email, id: (await r.json()).user.id as string, name: `${label} ${suffix}` }; }
@@ -119,4 +119,67 @@ test("a failed invitations read shows its own error without blocking the rest of
     await expect(page.getByText("No pudimos cargar las invitaciones")).toBeVisible(); await expect(page.getByRole("button", { name: "Enviar invitación" })).toHaveCount(0); await expect(page.getByRole("button", { name: "Guardar perfil" })).toBeEnabled(); await noViolations(page);
     fail = false; await page.getByRole("button", { name: "Recargar datos" }).click(); await expect(page.getByRole("button", { name: "Enviar invitación" })).toBeVisible(); await expect(page.getByText("No pudimos cargar las invitaciones")).toHaveCount(0);
   } finally { await page.unrouteAll({ behavior: "ignoreErrors" }); }
+});
+
+// Token/generation binding on the acceptance page: real server responses are held and reordered, and the membership finally created is checked in the database.
+async function twoInvitations(page: Page, browser: Browser, label: string) {
+  const owner = await account(page, "Propietario"), r = await guest(browser, label), db = lab(); const names = ["Alfa SL", "Beta SL"], orgs: string[] = [], links: string[] = [];
+  for (const name of names) {
+    const created = await page.request.post("/api/organizations", { headers, data: { name, slug: "bind-" + randomUUID().slice(0, 8), timezone: "UTC" } }); expect(created.status()).toBe(201); const id = (await created.json()).id as string; orgs.push(id);
+    const invited = await page.request.post(`/api/organizations/${id}/invitations`, { headers, data: { requestId: randomUUID(), email: r.email, role: "sales" } }); expect(invited.status()).toBe(201);
+    links.push(mails(r.email, "invitation").map(m => /(http:\/\/[^\s]+)/.exec(m.text)![1]).find(l => !links.includes(l))!);
+  }
+  expect((await r.page.request.post("/api/auth/send-verification-email", { headers, data: {} })).status()).toBe(200);
+  expect((await r.page.request.post("/api/auth/verify-email", { headers, data: { token: /#token=([^\s]+)/.exec(mails(r.email, "verification").at(-1)!.text)![1] } })).status()).toBe(200);
+  const member = async (org: string) => (await db.query("select count(*)::int n from memberships where organization_id=$1 and user_id=$2", [org, r.id])).rows[0].n as number;
+  const settle = (p: Page) => p.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  return { owner, r, db, orgs, links, tokens: links.map(l => l.split("#token=")[1]), member, settle };
+}
+test("a stale inspection of link A arriving after link B never replaces the view, and accepting creates the membership of B", async ({ page, browser }) => {
+  const k = await twoInvitations(page, browser, "Obsoleta");
+  try {
+    let release!: () => void, captured!: () => void, delivered!: () => void; const held = new Promise<void>(res => release = res), seen = new Promise<void>(res => captured = res), done = new Promise<void>(res => delivered = res); let once = true;
+    await k.r.page.route("**/api/invitations/inspect", async route => { if (once && route.request().postDataJSON().token === k.tokens[0]) { once = false; const real = await route.fetch(); captured(); await held; await route.fulfill({ response: real }); delivered(); return; } return route.continue(); });
+    await k.r.page.goto(k.links[0]); await seen;
+    await k.r.page.evaluate(hash => { window.location.hash = hash; }, "#token=" + k.tokens[1]);
+    await expect(k.r.page.getByText("Beta SL")).toBeVisible();
+    release(); await done; await k.settle(k.r.page);
+    await expect(k.r.page.getByText("Beta SL")).toBeVisible(); await expect(k.r.page.getByText("Alfa SL")).toHaveCount(0); await noViolations(k.r.page);
+    const bodies: { token: string }[] = []; await k.r.page.route("**/api/invitations/accept", route => { bodies.push(route.request().postDataJSON()); return route.continue(); });
+    await k.r.page.getByRole("button", { name: "Aceptar invitación" }).click(); await expect(k.r.page.getByText("Invitación aceptada", { exact: true })).toBeVisible();
+    expect(bodies).toHaveLength(1); expect(bodies[0].token).toBe(k.tokens[1]); expect(await k.member(k.orgs[1])).toBe(1); expect(await k.member(k.orgs[0])).toBe(0);
+    await expect(k.r.page.getByRole("link", { name: "Ir a la organización" })).toHaveAttribute("href", `/app/${k.orgs[1]}`);
+  } finally { await k.r.page.unrouteAll({ behavior: "ignoreErrors" }); await k.db.end(); await k.r.context.close(); }
+});
+test("an uncertain acceptance of A survives a fragment change to B and the retry on return uses the same key", async ({ page, browser }) => {
+  const k = await twoInvitations(page, browser, "Incierta");
+  try {
+    const bodies: { requestId: string; token: string }[] = []; let lost = false;
+    await k.r.page.route("**/api/invitations/accept", async route => { bodies.push(route.request().postDataJSON()); if (!lost) { lost = true; await route.fetch(); return route.abort("failed"); } return route.continue(); });
+    await k.r.page.goto(k.links[0]); await k.r.page.getByRole("button", { name: "Aceptar invitación" }).click(); await expect(k.r.page.getByText("No sabemos si la invitación se aceptó")).toBeVisible(); expect(await k.member(k.orgs[0])).toBe(1);
+    await k.r.page.evaluate(hash => { window.location.hash = hash; }, "#token=" + k.tokens[1]);
+    await expect(k.r.page.getByText("Beta SL")).toBeVisible(); await expect(k.r.page.getByText("Hay un intento sin resolver de otra invitación")).toBeVisible(); await expect(k.r.page.getByRole("button", { name: "Aceptar invitación" })).toBeDisabled(); await noViolations(k.r.page);
+    expect(await k.member(k.orgs[1])).toBe(0); expect(bodies).toHaveLength(1);
+    await k.r.page.evaluate(hash => { window.location.hash = hash; }, "#token=" + k.tokens[0]);
+    await expect(k.r.page.getByText("Alfa SL")).toBeVisible(); await expect(k.r.page.getByText("No sabemos si la invitación se aceptó")).toBeVisible();
+    await k.r.page.getByRole("button", { name: "Reintentar aceptación" }).click(); await expect(k.r.page.getByText("Invitación aceptada", { exact: true })).toBeVisible();
+    expect(bodies).toHaveLength(2); expect(bodies[1]).toEqual(bodies[0]); expect(bodies[0].token).toBe(k.tokens[0]);
+    expect(await k.member(k.orgs[0])).toBe(1); expect(await k.member(k.orgs[1])).toBe(0);
+    expect((await k.db.query("select count(*)::int n from organization_audit where action='invitation.accepted' and organization_id=any($1)", [k.orgs])).rows[0].n).toBe(1);
+  } finally { await k.r.page.unrouteAll({ behavior: "ignoreErrors" }); await k.db.end(); await k.r.context.close(); }
+});
+test("an acceptance of A that completes while B is on screen is recorded without changing the view, and B can still be accepted", async ({ page, browser }) => {
+  const k = await twoInvitations(page, browser, "EnVuelo");
+  try {
+    let release!: () => void, captured!: () => void, delivered!: () => void; const held = new Promise<void>(res => release = res), seen = new Promise<void>(res => captured = res), done = new Promise<void>(res => delivered = res); const bodies: { token: string }[] = [];
+    await k.r.page.route("**/api/invitations/accept", async route => { const body = route.request().postDataJSON(); bodies.push(body); if (body.token === k.tokens[0]) { const real = await route.fetch(); captured(); await held; await route.fulfill({ response: real }); delivered(); return; } return route.continue(); });
+    await k.r.page.goto(k.links[0]); await k.r.page.getByRole("button", { name: "Aceptar invitación" }).click(); await seen;
+    await k.r.page.evaluate(hash => { window.location.hash = hash; }, "#token=" + k.tokens[1]);
+    await expect(k.r.page.getByText("Beta SL")).toBeVisible(); await expect(k.r.page.getByRole("button", { name: "Aceptar invitación" })).toBeDisabled();
+    release(); await done; await k.settle(k.r.page);
+    await expect(k.r.page.getByText("La invitación del enlace anterior se aceptó")).toBeVisible(); await expect(k.r.page.getByText("Beta SL")).toBeVisible(); await expect(k.r.page.getByText("Invitación aceptada", { exact: true })).toHaveCount(0); await noViolations(k.r.page);
+    expect(await k.member(k.orgs[0])).toBe(1); expect(await k.member(k.orgs[1])).toBe(0);
+    await expect(k.r.page.getByRole("button", { name: "Aceptar invitación" })).toBeEnabled(); await k.r.page.getByRole("button", { name: "Aceptar invitación" }).click(); await expect(k.r.page.getByText("Invitación aceptada", { exact: true })).toBeVisible();
+    expect(bodies.map(b => b.token)).toEqual([k.tokens[0], k.tokens[1]]); expect(await k.member(k.orgs[0])).toBe(1); expect(await k.member(k.orgs[1])).toBe(1);
+  } finally { await k.r.page.unrouteAll({ behavior: "ignoreErrors" }); await k.db.end(); await k.r.context.close(); }
 });

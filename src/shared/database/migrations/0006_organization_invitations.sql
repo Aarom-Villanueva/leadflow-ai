@@ -49,7 +49,7 @@ begin
  select * into prior from public.organization_admin_requests where organization_id=p_org and actor_user_id=actor.user_id and request_id=p_request;
  if found then
   if prior.request_hash<>fingerprint then raise exception 'IDEMPOTENCY_CONFLICT' using errcode='P0001';end if;
-  return prior.result||jsonb_build_object('replayed',true);
+  return prior.result||jsonb_build_object('replayed',true,'hashMatches',coalesce((select i.token_hash=p_token_hash from public.organization_invitations i where i.id=(prior.result#>>'{result,id}')::uuid),false));
  end if;
  if jsonb_typeof(p_input->'email')<>'string' or jsonb_typeof(p_input->'role')<>'string' then raise exception 'invalid input' using errcode='22023';end if;
  e:=p_input->>'email';r:=p_input->>'role';
@@ -68,7 +68,7 @@ begin
   values(p_org,actor.user_id,'invitation.created',inv.id,p_request,jsonb_build_object('role',r,'version',inv.version));
  result:=jsonb_build_object('requestId',p_request,'operation','invite','result',jsonb_build_object('id',inv.id,'version',inv.version,'status','pending','expiresAt',inv.expires_at));
  insert into public.organization_admin_requests(organization_id,actor_user_id,request_id,request_hash,result) values(p_org,actor.user_id,p_request,fingerprint,result);
- return result||jsonb_build_object('replayed',false);
+ return result||jsonb_build_object('replayed',false,'hashMatches',true);
 end;$$;
 
 create function lf_invitation_revoke(p_org uuid,p_request uuid,p_input jsonb) returns jsonb
