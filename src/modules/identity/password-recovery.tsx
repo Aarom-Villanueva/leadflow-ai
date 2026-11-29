@@ -42,7 +42,13 @@ type State = "checking" | "missing" | "ready" | "done" | "rejected" | "uncertain
 export function ResetPasswordForm() {
   const token = useRef(""), attempt = useRef<string | null>(null), sending = useRef(false), alive = useRef(true), heading = useRef<HTMLHeadingElement>(null);
   const [state, setState] = useState<State>("checking"), [busy, setBusy] = useState(false), [message, setMessage] = useState(""), [mismatch, setMismatch] = useState("");
-  useEffect(() => { alive.current = true; const start = setTimeout(() => { token.current = new URLSearchParams(window.location.hash.slice(1)).get("token") ?? ""; if (alive.current) setState(token.current ? "ready" : "missing"); }, 0); return () => { alive.current = false; clearTimeout(start); }; }, []);
+  useEffect(() => {
+    alive.current = true;
+    // A new fragment is a new link: an attempt for the previous link is no longer shown (the previous token is never reused for it).
+    const read = () => { if (sending.current) return; token.current = new URLSearchParams(window.location.hash.slice(1)).get("token") ?? ""; attempt.current = null; setMessage(""); setMismatch(""); setState(token.current ? "ready" : "missing"); };
+    const start = setTimeout(() => { if (alive.current) read(); }, 0); window.addEventListener("hashchange", read);
+    return () => { alive.current = false; clearTimeout(start); window.removeEventListener("hashchange", read); };
+  }, []);
   async function send(password: string) {
     if (sending.current) return; sending.current = true; setBusy(true); setMessage("");
     const retry = state === "uncertain"; attempt.current = password;
