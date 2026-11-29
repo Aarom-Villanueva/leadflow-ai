@@ -42,6 +42,7 @@ export function AccessForm({ register = false }: { register?: boolean }) {
       <Button type="submit" variant="primary" disabled={busy}>{busy ? "Procesando…" : register ? "Crear cuenta" : "Iniciar sesión"}</Button>
     </form>
     <p className="mt-5 text-center text-sm"><Link className="text-[var(--accent)] underline" href={register ? "/login" : "/register"}>{register ? "Ya tengo una cuenta" : "Crear una cuenta"}</Link></p>
-    <p className="mt-5 text-xs text-[var(--text-tertiary)]">Acceso en desarrollo local. La verificación y recuperación por correo todavía no están habilitadas.</p>
+    {!register && <p className="mt-3 text-center text-sm"><Link className="text-[var(--accent)] underline" href="/forgot-password">¿Olvidaste tu contraseña?</Link></p>}
+    <p className="mt-5 text-xs text-[var(--text-tertiary)]">Acceso en desarrollo local. La verificación y la recuperación por correo usan un buzón local de pruebas.</p>
   </Card>;
 }

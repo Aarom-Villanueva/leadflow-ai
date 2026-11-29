@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { Pool } from "pg";
 import { hasTrustedOrigin, identityConfig } from "./config";
 import { identityAuth } from "./auth";
+import { localMailAvailable } from "./local-mail";
 import { identityPool } from "@/shared/database/runtime";
 
 export function safeError(code: string, status: number, message: string) {
@@ -59,6 +60,42 @@ async function confirmVerification(raw: string) {
   return Response.json({ status: true }, { headers: { "Cache-Control": "no-store" } });
 }
 
+const strictJson = (raw: string, keys: string[]): Record<string, unknown> | undefined => {
+  try { const value = JSON.parse(raw) as unknown; if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined; const own = Object.keys(value); return own.length === keys.length && keys.every(key => own.includes(key)) ? value as Record<string, unknown> : undefined; }
+  catch { return undefined; }
+};
+const limited = () => { const response = safeError("RATE_LIMITED", 429, "Demasiados intentos. Espera un minuto."); response.headers.set("Retry-After", "60"); return response; };
+const RESET_REQUESTED = "Si existe una cuenta con esa dirección, te enviamos un enlace para restablecer la contraseña. Caduca en una hora.";
+/**
+ * LF-032: same public answer whether or not the account exists, and whether or not local delivery worked for an existing one. Only an unavailable
+ * local adapter is reported, and that is decided before looking up any account. A minimum response time hides the lookup.
+ */
+async function requestReset(raw: string) {
+  const body = strictJson(raw, ["email"]), email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+  if (!email || email.length > 254 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return safeError("INVALID_INPUT", 422, "Revisa la dirección de correo.");
+  if (!localMailAvailable()) return safeError("NOT_AVAILABLE", 404, "La recuperación de contraseña no está disponible en este entorno.");
+  if (!await consumeIdentityAttempt(await identityPool(), "password-reset-request:" + email, 3)) return limited();
+  const started = Date.now();
+  try { await (await identityAuth()).api.requestPasswordReset({ body: { email } }); } catch { /* not revealed: the answer must not depend on the account */ }
+  const wait = 400 - (Date.now() - started); if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
+  return Response.json({ status: true, message: RESET_REQUESTED }, { headers: { "Cache-Control": "no-store" } });
+}
+/** LF-032: Better Auth consumes the single-use token, revokes the sessions and writes the password in one transaction. */
+async function confirmReset(raw: string) {
+  const body = strictJson(raw, ["token", "newPassword"]);
+  if (!body || typeof body.newPassword !== "string" || body.newPassword.length > 1024) return safeError("INVALID_INPUT", 422, "Revisa los datos enviados.");
+  if (typeof body.token !== "string" || !/^[A-Za-z0-9]{24}$/.test(body.token)) return safeError("INVALID_TOKEN", 422, "El enlace no es válido o venció. Pide uno nuevo.");
+  if (!await consumeIdentityAttempt(await identityPool(), "password-reset-confirm:" + body.token, 5)) return limited();
+  try { await (await identityAuth()).api.resetPassword({ body: { token: body.token, newPassword: body.newPassword } }); }
+  catch (error) {
+    const code = (error as { body?: { code?: string } }).body?.code;
+    if (code === "INVALID_TOKEN" || code === "USER_NOT_FOUND") return safeError("INVALID_TOKEN", 422, "El enlace no es válido, venció o ya se usó. Pide uno nuevo.");
+    if (code === "PASSWORD_TOO_SHORT" || code === "PASSWORD_TOO_LONG") return safeError("INVALID_PASSWORD", 422, "La contraseña debe tener entre 12 y 128 caracteres.");
+    throw error; // unknown outcome: the caller answers 503 and the screen keeps the result as uncertain
+  }
+  return Response.json({ status: true }, { headers: { "Cache-Control": "no-store" } });
+}
+
 export async function handleAuth(request: Request) {
   try {
     const config = identityConfig(process.env);
@@ -83,6 +120,10 @@ export async function handleAuth(request: Request) {
           response.headers.set("Retry-After", "60");
           return response;
         }
+      } else if (endpoint === "request-password-reset") {
+        return await requestReset(raw);
+      } else if (endpoint === "reset-password") {
+        return await confirmReset(raw);
       } else if (endpoint === "send-verification-email") {
         return await sendVerification(request);
       } else if (endpoint === "verify-email") {

@@ -14,7 +14,7 @@ export class MailUnavailable extends Error { constructor() { super("Local mail i
 export class MailDeliveryPending extends Error { constructor() { super("Local mail delivery is pending"); } }
 /** La invitación está confirmada pero no existe ni su preparado ni su correo publicado: la entrega no puede completarse. */
 export class MailLost extends Error { constructor() { super("Local mail was lost"); } }
-export interface LocalMessage { to: string; kind: "verification" | "invitation"; subject: string; text: string }
+export interface LocalMessage { to: string; kind: "verification" | "invitation" | "password-reset"; subject: string; text: string }
 type Env = Record<string, string | undefined>;
 
 const LOOPBACK = ["localhost", "127.0.0.1", "[::1]"], STAGING = "staging", DAY = 24 * 60 * 60 * 1000, HEX = /^[a-f0-9]{64}$/;
@@ -129,4 +129,5 @@ export function removeStagedFile(entry: StaleStaged, env: Env = process.env, cwd
   try { const folder = join(outbox(env, cwd), STAGING); if (within(folder, entry.path) && entry.path !== folder) rmSync(entry.path, { force: true }); } catch { /* best effort */ }
 }
 export const verificationLink = (origin: string, token: string) => `${origin}/verify-email#token=${token}`;
+export const passwordResetLink = (origin: string, token: string) => `${origin}/reset-password#token=${token}`;
 export const invitationLink = (origin: string, token: string) => `${origin}/invitations/accept#token=${token}`;
