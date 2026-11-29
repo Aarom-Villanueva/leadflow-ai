@@ -38,6 +38,27 @@ export async function consumeIdentityAttempt(db: Pool, key: string, max = 5): Pr
   return result.rows[0].attempts <= max;
 }
 
+/** Sends the verification message to the session's own address only, through Better Auth. */
+async function sendVerification(request: Request) {
+  const auth = await identityAuth(), session = await auth.api.getSession({ headers: request.headers });
+  if (!session) return safeError("UNAUTHENTICATED", 401, "Inicia sesión para continuar.");
+  if (!await consumeIdentityAttempt(await identityPool(), "verification-send:" + session.user.id, 5)) { const limited = safeError("RATE_LIMITED", 429, "Demasiados intentos. Espera un minuto."); limited.headers.set("Retry-After", "60"); return limited; }
+  if (session.user.emailVerified) return Response.json({ status: true, alreadyVerified: true }, { headers: { "Cache-Control": "no-store" } });
+  try { await auth.api.sendVerificationEmail({ body: { email: session.user.email }, headers: request.headers }); }
+  catch { return safeError("NOT_AVAILABLE", 404, "El envío de verificación no está disponible en este entorno."); }
+  return Response.json({ status: true }, { headers: { "Cache-Control": "no-store" } });
+}
+
+/** Better Auth validates the signed token and marks the address verified; the token travels in the body, never in a logged URL. */
+async function confirmVerification(raw: string) {
+  let token: unknown; try { token = (JSON.parse(raw) as { token?: unknown }).token; } catch { return safeError("INVALID_INPUT", 422, "Solicitud inválida."); }
+  if (typeof token !== "string" || token.length < 20 || token.length > 2048) return safeError("INVALID_INPUT", 422, "El enlace no es válido o venció.");
+  if (!await consumeIdentityAttempt(await identityPool(), "verification-confirm:" + token, 10)) { const limited = safeError("RATE_LIMITED", 429, "Demasiados intentos. Espera un minuto."); limited.headers.set("Retry-After", "60"); return limited; }
+  try { await (await identityAuth()).api.verifyEmail({ query: { token } }); }
+  catch { return safeError("INVALID_TOKEN", 422, "El enlace no es válido o venció."); }
+  return Response.json({ status: true }, { headers: { "Cache-Control": "no-store" } });
+}
+
 export async function handleAuth(request: Request) {
   try {
     const config = identityConfig(process.env);
@@ -62,6 +83,10 @@ export async function handleAuth(request: Request) {
           response.headers.set("Retry-After", "60");
           return response;
         }
+      } else if (endpoint === "send-verification-email") {
+        return await sendVerification(request);
+      } else if (endpoint === "verify-email") {
+        return await confirmVerification(raw);
       } else if (endpoint !== "sign-out") {
         // Email delivery, password resets and other account mutations are not enabled in this increment.
         return safeError("NOT_AVAILABLE", 404, "Esta función todavía no está disponible.");

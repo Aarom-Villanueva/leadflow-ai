@@ -584,7 +584,7 @@ Este registro versionado es la fuente operativa de reservas, no las notas histó
       "id": "LF-030",
       "owner": "ChatGPT",
       "branch": "impl/lf-030-organization-members",
-      "state": "active",
+      "state": "completed",
       "files": [
         "docs/HANDOFF.md",
         "docs/ROADMAP.md",
@@ -602,6 +602,43 @@ Este registro versionado es la fuente operativa de reservas, no las notas histó
         "tests/organizations-e2e/**",
         "vitest.organizations.config.ts",
         "playwright.organizations.config.ts",
+        ".github/workflows/ci.yml"
+      ],
+      "completion": {
+        "head_sha": "dea78d4a41b469c7295795fab5ffbc59ef0d385d",
+        "merge_sha": "636ac4cd7626b3d5fbb87f671f9999d735147d34"
+      }
+    },
+    {
+      "id": "LF-031",
+      "owner": "Claude",
+      "branch": "claude/great-hopper-au1q2b",
+      "state": "active",
+      "files": [
+        "docs/HANDOFF.md",
+        "docs/ROADMAP.md",
+        "docs/specs/LF-031.md",
+        "docs/INVITATIONS-LOCAL.md",
+        "src/shared/database/migrations/0006_organization_invitations.sql",
+        "scripts/invitations/**",
+        "src/modules/invitations/**",
+        "src/modules/identity/auth.ts",
+        "src/modules/identity/http.ts",
+        "src/modules/identity/local-mail.ts",
+        "src/modules/organizations/admin-client.tsx",
+        "src/app/api/organizations/[[]organizationId]/invitations/**",
+        "src/app/api/invitations/**",
+        "src/app/api/auth/send-verification-email/**",
+        "src/app/api/auth/verify-email/**",
+        "src/app/(identity)/invitations/**",
+        "src/app/(identity)/verify-email/**",
+        "tests/unit/invitations/**",
+        "tests/integration/invitations/**",
+        "tests/invitations-e2e/**",
+        "tests/integration/organizations/access.test.ts",
+        "tests/integration/organizations/migration-guards.test.ts",
+        "vitest.invitations.config.ts",
+        "playwright.invitations.config.ts",
         ".github/workflows/ci.yml"
       ]
     }
@@ -1067,3 +1104,29 @@ Responsable ChatGPT; revisión independiente Claude pendiente. El propietario au
 - Política de migraciones: 0005 no está integrada ni aplicada fuera de laboratorios descartables, por lo que se corrige en su sitio; un laboratorio migrado con el checksum anterior es rechazado y debe recrearse. Tras integrarla, todo cambio va en una migración nueva.
 - Local (Node 24.22.2, PostgreSQL 16 descartable, Chromium): lint y tipos limpios; 193 unitarias y 230 coordinación; build estándar correcto dos veces; integraciones 16/20/16/16 y LF-030 33/33; navegador 44+1+2+1+13 y administración 10/10 (60/60 con repeticiones). Las regresiones nuevas fallan contra `863b87b7` en una copia aislada y pasan con la corrección. Detalle y límites en la spec. Laboratorio detenido y borrado.
 - Pendiente: CI del SHA publicado, revisión independiente de este delta y autorización separada de merge. PR #27 sigue en DRAFT; no se fusiona ni se cambia `execution_enabled`.
+
+## LF-031 — invitaciones seguras y verificación de correo en laboratorio local
+
+- Responsable: Claude. Revisor independiente: Codex, pendiente. Rama `claude/great-hopper-au1q2b`, base `636ac4cd7626b3d5fbb87f671f9999d735147d34` (merge del PR #27).
+- LF-030 completed con evidencia Git real: head `dea78d4a41b469c7295795fab5ffbc59ef0d385d`, merge `636ac4cd7626b3d5fbb87f671f9999d735147d34` (padres `c93fcc14…` y ese head). Comprobado antes de registrar: CI en verde sobre ese SHA, main sin atraso y ruleset 26495389 activo y estricto; el merge usó `expectedHeadSha`, sin squash, rebase ni bypass, por autorización expresa del propietario.
+- El propietario autorizó implementar este incremento en un PR DRAFT escribiendo antes contrato y esquema, como excepción puntual a la revisión previa; Codex revisa el PR completo antes de cualquier autorización de merge. No cambia AGENTS.md ni aprueba decisiones de producción (D-003 sigue pendiente).
+- Reserva y contrato v1 registrados antes del código: docs/specs/LF-031.md. Estado inicial: contrato y reserva escritos; esquema, API, pantalla y pruebas pendientes. Sin correo externo, proveedores, gastos, datos o credenciales productivas, despliegue, IA ni AUTOPILOT; BACKLOG y `execution_enabled=false` intactos.
+- Implementado (alcance del contrato v1): migración 0006 y su runner; adaptador de correo exclusivamente local; verificación mediante el flujo real de Better Auth; servicio, HTTP y rutas de invitaciones; sección «Invitaciones» en la administración; páginas `/invitations/accept` y `/verify-email`; pruebas unitarias, de integración y de navegador. LF-030 reconciliado; la reserva se extendió durante el trabajo con las dos rutas de Better Auth y la preparación del laboratorio de LF-030 (tests/integration/organizations/access.test.ts).
+- Local (Node 24.22.2, PostgreSQL 16 descartable, Chromium): lint y tipos limpios; 199 unitarias y 230 coordinación; build estándar dos veces; integración invitaciones 27/27, identidad 16/16 y administración 33/33; navegador base 44/44, identidad 1/1, administración 10/10 e invitaciones 6/6 (18/18 con repeticiones). No ejecutado localmente: suites comercial, de actividad y de analítica (las cubre CI). Detalle y límites en docs/specs/LF-031.md.
+- Operación: docs/INVITATIONS-LOCAL.md. Drenar la aplicación anterior antes de aplicar 0006; correo solo local, sin proveedor.
+- Pendiente: CI del SHA publicado, revisión independiente de Codex y autorización separada de merge. PR DRAFT; sin merge ni auto-merge; BACKLOG, AUTOPILOT y `execution_enabled=false` intactos.
+
+### LF-031 — correcciones tras la revisión de 20c5a522 (en curso)
+
+- Cinco hallazgos del PR #28: (1) token y generación únicos en la página de aceptación con identidad de intento conservada; (2) contención del buzón por segmentos y rutas reales; (3) privilegios efectivos sobre la tabla de invitaciones también al repetir 0006; (4) entrega local en dos fases frente a fallo de COMMIT; (5) pruebas de rutas portables. Contrato v1.1 en docs/specs/LF-031.md antes del código. Misma reserva; 0006 se corrige en su sitio (no integrada).
+- Implementado: (1) página de aceptación con generaciones y token de la vista, intento conservado al cambiar el fragmento; (2) contención del buzón por segmentos y rutas reales; (3) privilegios efectivos sobre la tabla de invitaciones y el libro al repetir 0006; (4) entrega local en dos fases ligada a la variante del token; (5) pruebas de rutas portables. Las regresiones fallan contra 20c5a522 en una copia aislada y pasan con la corrección.
+- Local (Node 24.22.2, PostgreSQL 16 descartable, Chromium): lint y tipos limpios; 204 unitarias y 230 coordinación; build estándar dos veces; integración de invitaciones 42/42 e identidad 16/16; navegador base 44/44 e invitaciones 9/9 (27/27 con repeticiones). No ejecutado localmente: comercial, actividad, analítica y administración LF-030 (el código no cambió; lo cubre CI), Windows y PostgreSQL 18. Detalle y límites en docs/specs/LF-031.md.
+- Incidencia de CI: la primera ejecución sobre `b5e44417` falló en la suite de LF-030 (33/33 pasadas pero un error no controlado de terminación de conexión en el desmontaje; los pasos de invitaciones quedaron omitidos). No se reprodujo en local; se aplicó una mitigación (escuchas de `error` y espera de sesiones) y la reserva se extendió con migration-guards de LF-030. Detalle en docs/specs/LF-031.md.
+- Pendiente: CI del SHA publicado, revisión independiente de la corrección y autorización separada de merge. PR #28 DRAFT; sin merge ni auto-merge; BACKLOG, AUTOPILOT y `execution_enabled=false` intactos.
+
+### LF-031 — ciclo de vida del preparado tras la revisión de 315fcde7
+
+- Defecto: un rechazo concurrente (P0002 tras revocar al invitador) eliminaba el preparado compartido de una llamada ya confirmada, que luego respondía éxito sin correo. Contrato v1.2 en docs/specs/LF-031.md antes del código.
+- Corregido: ninguna llamada elimina un preparado por su propio rechazo; publicación por enlace duro hacia un nombre determinista como evidencia (`published`/`lost`); 503 `MAIL_LOST` en vez de éxito cuando falta la evidencia (también en repeticiones); barrido que consulta la base con `lf_invitation_delivery_state` (función nueva en 0006, no integrada, corregida en su sitio) y conserva entregas confirmadas pendientes.
+- Local: lint y tipos limpios; 204 unitarias y 230 coordinación; build correcto; integración de invitaciones 45/45 y LF-030 33/33; navegador de invitaciones 9/9 (18/18). La regresión del COMMIT retrasado y la del preparado perdido fallan contra 315fcde7 y pasan con la corrección.
+- Pendiente: CI del SHA publicado, revisión independiente de Codex del delta y autorización separada de merge. PR #28 DRAFT; sin merge ni auto-merge.

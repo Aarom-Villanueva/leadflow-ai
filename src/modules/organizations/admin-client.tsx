@@ -6,6 +6,8 @@ import { Input, Select } from "@/components/ui/input";
 import { Banner } from "@/components/ui/banner";
 import { Dialog } from "@/components/ui/dialog";
 import { classifyAttempt } from "./admin-attempt";
+import { InvitationsSection } from "@/modules/invitations/invitations-section";
+import type { InvitationItem } from "@/modules/invitations/contracts";
 import type { AdminAudit, AdminInfo, AdminMember, AdminPage } from "./admin-contracts";
 type Attempt = { path: string; method: string; body: Record<string, unknown>; label: string };
 async function read<T>(path: string): Promise<T> {
@@ -16,25 +18,26 @@ async function read<T>(path: string): Promise<T> {
 export function AdministrationClient({ organizationId }: { organizationId: string }) {
   const router = useRouter();
   const root = `/api/organizations/${organizationId}`, generation = useRef(0), sending = useRef(false), trigger = useRef<HTMLElement | null>(null);
-  const [info, setInfo] = useState<AdminInfo>(), [members, setMembers] = useState<AdminPage<AdminMember>>(), [audit, setAudit] = useState<AdminPage<AdminAudit>>();
+  const [info, setInfo] = useState<AdminInfo>(), [members, setMembers] = useState<AdminPage<AdminMember>>(), [audit, setAudit] = useState<AdminPage<AdminAudit>>(), [invitations, setInvitations] = useState<AdminPage<InvitationItem>>(), [inviteDraft, setInviteDraft] = useState(0), [invitationsFailed, setInvitationsFailed] = useState(false);
   const [name, setName] = useState(""), [timezone, setTimezone] = useState(""), [error, setError] = useState(""), [notice, setNotice] = useState(""), [loading, setLoading] = useState(true);
   const [confirmation, setConfirmation] = useState<Attempt>(), [pending, setPending] = useState<Attempt>(), [mode, setMode] = useState<"idle" | "sending" | "uncertain">("idle");
   const focusStatus = () => requestAnimationFrame(() => document.getElementById("administration-status")?.focus());
   const load = useCallback(async () => {
     const token = ++generation.current; setLoading(true);
     try {
-      const [i, m, a] = await Promise.all([read<AdminInfo>(root + "/administration"), read<AdminPage<AdminMember>>(root + "/members"), read<AdminPage<AdminAudit>>(root + "/administration/audit")]);
+      const [i, m, a, v] = await Promise.all([read<AdminInfo>(root + "/administration"), read<AdminPage<AdminMember>>(root + "/members"), read<AdminPage<AdminAudit>>(root + "/administration/audit"), read<AdminPage<InvitationItem>>(root + "/invitations").catch(() => null)]);
       if (token !== generation.current) return;
-      setInfo(i); setMembers(m); setAudit(a); setName(i.organization.name); setTimezone(i.organization.timezone); setError("");
+      setInfo(i); setMembers(m); setAudit(a); setInvitations(v ?? undefined); setInvitationsFailed(v === null); setName(i.organization.name); setTimezone(i.organization.timezone); setError("");
     } catch (e) { if (token === generation.current) setError((e as Error).message); }
     finally { if (token === generation.current) setLoading(false); }
   }, [root]);
   useEffect(() => { let active = true; const counter = generation; queueMicrotask(() => { if (active) void load(); }); return () => { active = false; counter.current++; }; }, [load]);
-  async function more(kind: "members" | "audit") {
-    const page = kind === "members" ? members : audit; if (!page?.nextCursor) return;
+  async function more(kind: "members" | "audit" | "invitations") {
+    const page = kind === "members" ? members : kind === "audit" ? audit : invitations; if (!page?.nextCursor) return;
     const token = ++generation.current; setLoading(true);
     try {
       if (kind === "members") { const next = await read<AdminPage<AdminMember>>(root + "/members?cursor=" + encodeURIComponent(page.nextCursor)); if (token === generation.current) setMembers(current => ({ items: [...(current?.items ?? []), ...next.items], nextCursor: next.nextCursor })); }
+      else if (kind === "invitations") { const next = await read<AdminPage<InvitationItem>>(root + "/invitations?cursor=" + encodeURIComponent(page.nextCursor)); if (token === generation.current) setInvitations(current => ({ items: [...(current?.items ?? []), ...next.items], nextCursor: next.nextCursor })); }
       else { const next = await read<AdminPage<AdminAudit>>(root + "/administration/audit?cursor=" + encodeURIComponent(page.nextCursor)); if (token === generation.current) setAudit(current => ({ items: [...(current?.items ?? []), ...next.items], nextCursor: next.nextCursor })); }
     } catch (e) { if (token === generation.current) setError((e as Error).message); }
     finally { if (token === generation.current) setLoading(false); }
@@ -46,7 +49,7 @@ export function AdministrationClient({ organizationId }: { organizationId: strin
     let status: number | undefined, body: unknown;
     try { const response = await fetch(attempt.path, { method: attempt.method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(attempt.body) }); status = response.status; body = await response.json().catch(() => undefined); } catch { status = undefined; }
     const outcome = classifyAttempt(String(attempt.body.requestId), retry, status, body);
-    if (outcome === "confirmed") { setMode("idle"); setPending(undefined); setNotice(`${attempt.label}: cambio confirmado.`); await load(); router.refresh(); }
+    if (outcome === "confirmed") { if (attempt.path.endsWith("/invitations") && attempt.method === "POST") setInviteDraft(count => count + 1); setMode("idle"); setPending(undefined); setNotice(`${attempt.label}: cambio confirmado.`); await load(); router.refresh(); }
     else if (outcome === "rejected") { setMode("idle"); setPending(undefined); setError(retry ? "El cambio pendiente no se aplicó porque los datos cambiaron. Recarga los datos antes de volver a intentarlo." : (body as { message?: string }).message ?? "Cambio rechazado. Recarga los datos antes de volver a intentarlo."); }
     else { setMode("uncertain"); setNotice("Resultado no confirmado. El cambio puede haberse guardado. Reintenta el mismo intento para comprobarlo; no inicies otro cambio."); }
     } finally { sending.current = false; focusStatus(); }
@@ -93,13 +96,16 @@ export function AdministrationClient({ organizationId }: { organizationId: strin
         })}</ul>
         {members?.nextCursor && <Button disabled={loading || mode === "sending"} onClick={() => void more("members")}>Cargar más miembros</Button>}
       </section>
+      <InvitationsSection failed={invitationsFailed} items={invitations?.items ?? []} nextCursor={invitations?.nextCursor ?? null} disabled={disabled} busy={loading || mode === "sending"} draftKey={inviteDraft}
+        onInvite={(email, role) => prepare("/invitations", { email, role }, `Invitar a ${email.trim().toLowerCase()}`, "POST")}
+        onRevoke={item => prepare(`/invitations/${item.id}`, { action: "revoke", version: item.version }, `Revocar la invitación de ${item.email}`)} onMore={() => void more("invitations")} />
       <section aria-labelledby="audit-title" className="space-y-4"><h2 id="audit-title" className="text-lg font-semibold">Auditoría de la organización</h2>
-        <ul className="space-y-3">{audit?.items.map(row => <li key={row.id} className="break-words rounded-xl border border-[var(--border)] p-4"><p>{({ "organization.created": "Organización creada", "organization.profile_updated": "Perfil actualizado", "membership.role_updated": "Rol de miembro actualizado", "membership.revoked": "Acceso de miembro revocado", "membership.restored": "Acceso de miembro restaurado", "ownership.transferred": "Propiedad transferida" } as Record<string, string>)[row.action] ?? "Actividad registrada"}</p><p className="text-sm">{row.actorName ?? "Miembro"} · {new Date(row.createdAt).toLocaleString("es", { timeZone: info.organization.timezone })}</p></li>)}</ul>
+        <ul className="space-y-3">{audit?.items.map(row => <li key={row.id} className="break-words rounded-xl border border-[var(--border)] p-4"><p>{({ "organization.created": "Organización creada", "organization.profile_updated": "Perfil actualizado", "membership.role_updated": "Rol de miembro actualizado", "membership.revoked": "Acceso de miembro revocado", "membership.restored": "Acceso de miembro restaurado", "ownership.transferred": "Propiedad transferida", "invitation.created": "Invitación enviada", "invitation.revoked": "Invitación revocada", "invitation.accepted": "Invitación aceptada" } as Record<string, string>)[row.action] ?? "Actividad registrada"}</p><p className="text-sm">{row.actorName ?? "Miembro"} · {new Date(row.createdAt).toLocaleString("es", { timeZone: info.organization.timezone })}</p></li>)}</ul>
         {audit?.nextCursor && <Button disabled={loading || mode === "sending"} onClick={() => void more("audit")}>Cargar más auditoría</Button>}
       </section>
     </>}
     <Dialog key={String(confirmation?.body.requestId ?? "closed")} open={!!confirmation} onClose={closeConfirmation} title="Confirmar cambio" footer={<><Button onClick={closeConfirmation}>Volver</Button><Button variant="primary" onClick={() => confirmation && void execute(confirmation)}>Confirmar cambio</Button></>}>
-      {confirmation?.label}. {confirmation?.path.endsWith("/ownership") ? "Tu rol pasará a admin y el destinatario tendrá propiedad. Los demás propietarios se conservan." : "El cambio afecta solo a esta organización; el historial se conserva."}
+      {confirmation?.label}. {confirmation?.path.endsWith("/ownership") ? "Tu rol pasará a admin y el destinatario tendrá propiedad. Los demás propietarios se conservan." : confirmation?.path.includes("/invitations") ? (confirmation.method === "POST" ? "Se enviará la invitación a esa dirección. No crea acceso hasta que la persona la acepte." : "La invitación dejará de poder aceptarse.") : "El cambio afecta solo a esta organización; el historial se conserva."}
     </Dialog>
   </div>;
 }
