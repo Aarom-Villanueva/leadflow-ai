@@ -635,6 +635,7 @@ Este registro versionado es la fuente operativa de reservas, no las notas histó
         "tests/unit/invitations/**",
         "tests/integration/invitations/**",
         "tests/invitations-e2e/**",
+        "tests/integration/organizations/access.test.ts",
         "vitest.invitations.config.ts",
         "playwright.invitations.config.ts",
         ".github/workflows/ci.yml"
@@ -1109,5 +1110,7 @@ Responsable ChatGPT; revisión independiente Claude pendiente. El propietario au
 - LF-030 completed con evidencia Git real: head `dea78d4a41b469c7295795fab5ffbc59ef0d385d`, merge `636ac4cd7626b3d5fbb87f671f9999d735147d34` (padres `c93fcc14…` y ese head). Comprobado antes de registrar: CI en verde sobre ese SHA, main sin atraso y ruleset 26495389 activo y estricto; el merge usó `expectedHeadSha`, sin squash, rebase ni bypass, por autorización expresa del propietario.
 - El propietario autorizó implementar este incremento en un PR DRAFT escribiendo antes contrato y esquema, como excepción puntual a la revisión previa; Codex revisa el PR completo antes de cualquier autorización de merge. No cambia AGENTS.md ni aprueba decisiones de producción (D-003 sigue pendiente).
 - Reserva y contrato v1 registrados antes del código: docs/specs/LF-031.md. Estado inicial: contrato y reserva escritos; esquema, API, pantalla y pruebas pendientes. Sin correo externo, proveedores, gastos, datos o credenciales productivas, despliegue, IA ni AUTOPILOT; BACKLOG y `execution_enabled=false` intactos.
-- Estado de implementación (commit intermedio): migración 0006 y runner, adaptador local, verificación mediante Better Auth, servicio/HTTP/rutas, sección «Invitaciones», páginas de aceptación y verificación y pruebas (unitarias, integración 17 + 10, navegador 5) escritas y pasando en el laboratorio local. Pendiente: regresiones de suites anteriores afectadas, spec con resultados reales, manifiesto, verificadores de coordinación, PR DRAFT y CI sobre el SHA exacto.
-- Siguiente acción si se interrumpe: ejecutar `npm run lint`, `npm run typecheck`, `npm test`, integración y navegador de invitaciones y de administración (LF-030) e identidad, registrar los resultados reales aquí y en docs/specs/LF-031.md, y publicar el PR DRAFT
+- Implementado (alcance del contrato v1): migración 0006 y su runner; adaptador de correo exclusivamente local; verificación mediante el flujo real de Better Auth; servicio, HTTP y rutas de invitaciones; sección «Invitaciones» en la administración; páginas `/invitations/accept` y `/verify-email`; pruebas unitarias, de integración y de navegador. LF-030 reconciliado; la reserva se extendió durante el trabajo con las dos rutas de Better Auth y la preparación del laboratorio de LF-030 (tests/integration/organizations/access.test.ts).
+- Local (Node 24.22.2, PostgreSQL 16 descartable, Chromium): lint y tipos limpios; 199 unitarias y 230 coordinación; build estándar dos veces; integración invitaciones 27/27, identidad 16/16 y administración 33/33; navegador base 44/44, identidad 1/1, administración 10/10 e invitaciones 6/6 (18/18 con repeticiones). No ejecutado localmente: suites comercial, de actividad y de analítica (las cubre CI). Detalle y límites en docs/specs/LF-031.md.
+- Operación: docs/INVITATIONS-LOCAL.md. Drenar la aplicación anterior antes de aplicar 0006; correo solo local, sin proveedor.
+- Pendiente: CI del SHA publicado, revisión independiente de Codex y autorización separada de merge. PR DRAFT; sin merge ni auto-merge; BACKLOG, AUTOPILOT y `execution_enabled=false` intactos.

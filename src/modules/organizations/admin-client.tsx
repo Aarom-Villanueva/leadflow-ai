@@ -18,16 +18,16 @@ async function read<T>(path: string): Promise<T> {
 export function AdministrationClient({ organizationId }: { organizationId: string }) {
   const router = useRouter();
   const root = `/api/organizations/${organizationId}`, generation = useRef(0), sending = useRef(false), trigger = useRef<HTMLElement | null>(null);
-  const [info, setInfo] = useState<AdminInfo>(), [members, setMembers] = useState<AdminPage<AdminMember>>(), [audit, setAudit] = useState<AdminPage<AdminAudit>>(), [invitations, setInvitations] = useState<AdminPage<InvitationItem>>(), [inviteDraft, setInviteDraft] = useState(0);
+  const [info, setInfo] = useState<AdminInfo>(), [members, setMembers] = useState<AdminPage<AdminMember>>(), [audit, setAudit] = useState<AdminPage<AdminAudit>>(), [invitations, setInvitations] = useState<AdminPage<InvitationItem>>(), [inviteDraft, setInviteDraft] = useState(0), [invitationsFailed, setInvitationsFailed] = useState(false);
   const [name, setName] = useState(""), [timezone, setTimezone] = useState(""), [error, setError] = useState(""), [notice, setNotice] = useState(""), [loading, setLoading] = useState(true);
   const [confirmation, setConfirmation] = useState<Attempt>(), [pending, setPending] = useState<Attempt>(), [mode, setMode] = useState<"idle" | "sending" | "uncertain">("idle");
   const focusStatus = () => requestAnimationFrame(() => document.getElementById("administration-status")?.focus());
   const load = useCallback(async () => {
     const token = ++generation.current; setLoading(true);
     try {
-      const [i, m, a, v] = await Promise.all([read<AdminInfo>(root + "/administration"), read<AdminPage<AdminMember>>(root + "/members"), read<AdminPage<AdminAudit>>(root + "/administration/audit"), read<AdminPage<InvitationItem>>(root + "/invitations")]);
+      const [i, m, a, v] = await Promise.all([read<AdminInfo>(root + "/administration"), read<AdminPage<AdminMember>>(root + "/members"), read<AdminPage<AdminAudit>>(root + "/administration/audit"), read<AdminPage<InvitationItem>>(root + "/invitations").catch(() => null)]);
       if (token !== generation.current) return;
-      setInfo(i); setMembers(m); setAudit(a); setInvitations(v); setName(i.organization.name); setTimezone(i.organization.timezone); setError("");
+      setInfo(i); setMembers(m); setAudit(a); setInvitations(v ?? undefined); setInvitationsFailed(v === null); setName(i.organization.name); setTimezone(i.organization.timezone); setError("");
     } catch (e) { if (token === generation.current) setError((e as Error).message); }
     finally { if (token === generation.current) setLoading(false); }
   }, [root]);
@@ -96,7 +96,7 @@ export function AdministrationClient({ organizationId }: { organizationId: strin
         })}</ul>
         {members?.nextCursor && <Button disabled={loading || mode === "sending"} onClick={() => void more("members")}>Cargar más miembros</Button>}
       </section>
-      <InvitationsSection items={invitations?.items ?? []} nextCursor={invitations?.nextCursor ?? null} disabled={disabled} busy={loading || mode === "sending"} draftKey={inviteDraft}
+      <InvitationsSection failed={invitationsFailed} items={invitations?.items ?? []} nextCursor={invitations?.nextCursor ?? null} disabled={disabled} busy={loading || mode === "sending"} draftKey={inviteDraft}
         onInvite={(email, role) => prepare("/invitations", { email, role }, `Invitar a ${email.trim().toLowerCase()}`, "POST")}
         onRevoke={item => prepare(`/invitations/${item.id}`, { action: "revoke", version: item.version }, `Revocar la invitación de ${item.email}`)} onMore={() => void more("invitations")} />
       <section aria-labelledby="audit-title" className="space-y-4"><h2 id="audit-title" className="text-lg font-semibold">Auditoría de la organización</h2>

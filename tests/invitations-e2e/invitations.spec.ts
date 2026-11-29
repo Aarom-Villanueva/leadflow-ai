@@ -111,3 +111,12 @@ test("conflicts keep the draft and sales cannot reach the invitations", async ({
     for (const [m, u, body] of [["POST", `/api/organizations/${org}/invitations`, { requestId: randomUUID(), email: "forjada@invitations-browser.invalid", role: "sales" }], ["GET", `/api/organizations/${org}/invitations`, undefined]] as const) expect((await s.page.request.fetch(u, { method: m, headers, ...(body ? { data: body } : {}) })).status()).toBe(403);
   } finally { await db.end(); await s.context.close(); }
 });
+test("a failed invitations read shows its own error without blocking the rest of the administration", async ({ page }) => {
+  await account(page, "Propietario"); const org = await organization(page); let fail = true;
+  await page.route("**/invitations", async route => { if (route.request().method() === "GET" && fail) return route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ code: "DEPENDENCY_UNAVAILABLE", message: "x", requestId: randomUUID() }) }); return route.continue(); });
+  try {
+    await page.goto(`/app/${org}/administration`); await expect(page.getByLabel("Nombre", { exact: true })).toHaveValue("Equipo invitaciones");
+    await expect(page.getByText("No pudimos cargar las invitaciones")).toBeVisible(); await expect(page.getByRole("button", { name: "Enviar invitación" })).toHaveCount(0); await expect(page.getByRole("button", { name: "Guardar perfil" })).toBeEnabled(); await noViolations(page);
+    fail = false; await page.getByRole("button", { name: "Recargar datos" }).click(); await expect(page.getByRole("button", { name: "Enviar invitación" })).toBeVisible(); await expect(page.getByText("No pudimos cargar las invitaciones")).toHaveCount(0);
+  } finally { await page.unrouteAll({ behavior: "ignoreErrors" }); }
+});
