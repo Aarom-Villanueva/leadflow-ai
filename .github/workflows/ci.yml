@@ -105,6 +105,10 @@ jobs:
         env:
           IMPORTS_TEST_ADMIN_URL: postgres://postgres@127.0.0.1:5432/lf033_imports_test
         run: npx --no-install vitest run --config vitest.imports.config.ts
+      - name: AI assistant integration (isolated PostgreSQL database, simulated provider, no network)
+        env:
+          AI_TEST_ADMIN_URL: postgres://postgres@127.0.0.1:5432/lf034_ai_test
+        run: npx --no-install vitest run --config vitest.ai.config.ts
       - run: npm run test:e2e
       - name: Real identity browser flow (ephemeral secret)
         env:
@@ -186,3 +190,14 @@ jobs:
           export AUTH_SECRET="$(node -p "require('node:crypto').randomBytes(32).toString('hex')")"
           echo "::add-mask::$AUTH_SECRET"
           npx --no-install playwright test --config playwright.imports.config.ts
+      - name: Real AI assistant browser flow (explicit simulated provider, no Gemini, no key)
+        env:
+          DATABASE_URL: postgres://lf034_test_runtime@127.0.0.1:5432/lf034_ai_test
+          APP_ORIGIN: http://127.0.0.1:4318
+          AI_TEST_ADMIN_URL: postgres://postgres@127.0.0.1:5432/lf034_ai_test
+          LEADFLOW_AI_PROVIDER: simulated
+        shell: bash
+        run: |
+          export AUTH_SECRET="$(node -p "require('node:crypto').randomBytes(32).toString('hex')")"
+          echo "::add-mask::$AUTH_SECRET"
+          npx --no-install playwright test --config playwright.ai.config.ts
