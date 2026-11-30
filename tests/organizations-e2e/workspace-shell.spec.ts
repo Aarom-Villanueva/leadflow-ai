@@ -41,10 +41,11 @@ for (const role of ["owner", "admin", "sales"] as const) {
       await expect(nav.getByRole("link", { name: "Administración", exact: true })).toHaveCount(role === "sales" ? 0 : 1);
       await expect(viewer.getByRole("complementary").getByText("Equipo marco").first()).toBeVisible();
       // Account menu: who is signed in, where and with which role.
-      await viewer.getByLabel(`Cuenta de ${person.name}`).click();
+      const accountMenu = viewer.locator("summary").filter({ hasText: `Cuenta de ${person.name}` });
+      await accountMenu.click();
       await expect(viewer.getByText(person.email, { exact: true }).first()).toBeVisible();
       await expect(viewer.locator("details[open]").getByText(label, { exact: true })).toBeVisible();
-      await viewer.keyboard.press("Escape"); await expect(viewer.getByLabel(`Cuenta de ${person.name}`)).toBeFocused();
+      await viewer.keyboard.press("Escape"); await expect(accountMenu).toBeFocused(); await expect(viewer.locator("details[open]")).toHaveCount(0);
       await noViolations(viewer);
       await nav.getByRole("link", { name: "Prospectos", exact: true }).click();
       await expect(nav.getByRole("link", { name: "Prospectos", exact: true })).toHaveAttribute("aria-current", "page");

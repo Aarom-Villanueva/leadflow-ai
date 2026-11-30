@@ -6,7 +6,6 @@ import { identityPool } from "@/shared/database/runtime";
 import { capabilities, getOrganization } from "@/modules/organizations/service";
 import { Workspace } from "@/modules/leads/workspace";
 import { Card } from "@/components/ui/card";
-import { RoleBadge } from "@/components/ui/role-badge";
 import { AdminIcon, DashboardIcon, FollowupsIcon, LeadsIcon, PipelineIcon, StagesIcon } from "@/components/ui/icons";
 export const dynamic = "force-dynamic";
 
@@ -41,7 +40,7 @@ export default async function OrganizationPage({ params }: { params: Promise<{ o
           <dl className="mt-4 space-y-3 text-[0.875rem]">
             <div><dt className="text-[var(--text-tertiary)]">Cuenta</dt><dd className="break-words font-medium">{session.user.name}</dd><dd className="break-all text-[var(--text-secondary)]">{session.user.email}</dd></div>
             <div><dt className="text-[var(--text-tertiary)]">Organización</dt><dd className="break-words font-medium">{org.name}</dd></div>
-            <div><dt className="text-[var(--text-tertiary)]">Rol</dt><dd className="mt-1"><RoleBadge role={org.role} /></dd></div>
+            
             <div><dt className="text-[var(--text-tertiary)]">Zona horaria</dt><dd>{org.timezone}</dd></div>
           </dl>
           <p className="mt-4 border-t border-[var(--border)] pt-4 text-[0.8125rem] text-[var(--text-secondary)]">{org.role === "owner" ? "Como propietario puedes administrar miembros, invitaciones, etapas e importaciones, y transferir la propiedad." : org.role === "admin" ? "Como administrador puedes administrar miembros, invitaciones, etapas e importaciones. La transferencia de propiedad es solo del propietario." : "Con el rol de ventas trabajas prospectos, pipeline, seguimientos e indicadores. La configuración y la administración son de propietarios y administradores."}</p>        </Card>

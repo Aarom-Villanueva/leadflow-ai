@@ -78,8 +78,8 @@ export function LeadsClient({ organizationId, board = false }: { organizationId:
     {loading && !leads.length && <SkeletonRows rows={board ? 3 : 5} />}
     {loading && leads.length > 0 && <p role="status" className="text-[0.8125rem] text-[var(--text-secondary)]">Cargando prospectos…</p>}
     {!loading && !error && leads.length === 0 && (filtered
-      ? <EmptyState icon={<FilterIcon className="size-8" />} title="No hay prospectos con estos filtros" description="Ajusta la búsqueda o los filtros. Los archivados se ven con Estado: Archivados." />
-      : <EmptyState icon={<LeadsIcon className="size-8" />} title="Aún no tienes prospectos" description={canImport ? "Crea el primero o impórtalos desde un archivo CSV o XLSX." : "Crea el primero para empezar a seguirlo por el pipeline."} action={<Button variant="primary" disabled={!metadata} onClick={() => setOpen(true)}>Crear el primero</Button>} />)}
+      ? <EmptyState headingLevel={2} icon={<FilterIcon className="size-8" />} title="No hay prospectos con estos filtros" description="Ajusta la búsqueda o los filtros. Los archivados se ven con Estado: Archivados." />
+      : <EmptyState headingLevel={2} icon={<LeadsIcon className="size-8" />} title="Aún no tienes prospectos" description={canImport ? "Crea el primero o impórtalos desde un archivo CSV o XLSX." : "Crea el primero para empezar a seguirlo por el pipeline."} action={<Button variant="primary" disabled={!metadata} onClick={() => setOpen(true)}>Crear el primero</Button>} />)}
     {board ? metadata && leads.length > 0 && <section aria-label="Tablero de pipeline" tabIndex={0} className="-mx-4 overflow-x-auto px-4 pb-3 focus-visible:outline-2 focus-visible:outline-[var(--accent)] sm:mx-0 sm:px-0">
       <div className="flex gap-4">{metadata.stages.filter(stage => stage.active).map(stage => {
         const cards = leads.filter(lead => lead.stageId === stage.id);

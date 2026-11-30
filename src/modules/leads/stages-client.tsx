@@ -29,7 +29,7 @@ export function StagesClient({ organizationId }: { organizationId: string }) {
   return <div className="space-y-5">
     {error && <Banner tone="danger" title={error} action={<Button size="sm" onClick={() => { setError(""); void commercialApi<PipelineMetadata>(base + "/pipeline").then(setMetadata).catch(reason => setError(reason.message)); }}>Recargar etapas</Button>} />}
     {notice && <Banner tone="success" title={notice} />}{!metadata && !error && <SkeletonRows rows={4} />}
-    {metadata?.role === "sales" ? <div role="alert"><EmptyState title="Permiso insuficiente" description="Solo propietarios y administradores pueden configurar etapas. Puedes usar las etapas existentes desde Prospectos y Pipeline." /></div> : metadata && <>
+    {metadata?.role === "sales" ? <div role="alert"><EmptyState headingLevel={2} title="Permiso insuficiente" description="Solo propietarios y administradores pueden configurar etapas. Puedes usar las etapas existentes desde Prospectos y Pipeline." /></div> : metadata && <>
       <p className="text-[0.8125rem] text-[var(--text-secondary)]">Las etapas en uso conservan su tipo y no se desactivan. La posición define el orden de las columnas del pipeline.</p>
       <ol className="space-y-3">{metadata.stages.map(stage => <li key={stage.id + ":" + stage.version}><Card className="!p-4"><form onSubmit={event => void save(event, stage)} className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_10rem_6rem_auto_auto]" aria-label={`Editar etapa ${stage.name}`}>
         <label className={label}><span className="flex items-center gap-2">Nombre de etapa {kindBadge(stage.kind)}{!stage.active && <Badge>Inactiva</Badge>}</span><Input name="name" required maxLength={60} defaultValue={stage.name} /></label>
