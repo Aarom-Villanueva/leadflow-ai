@@ -43,6 +43,7 @@ test("real commercial lifecycle persists across reloads, with accessibility on d
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   }
+  await page.setViewportSize({ width: 1440, height: 900 }); // LF-035: on phones extra filters and sections are collapsed
   await page.goto(detail);
   await page.getByRole("tab", { name: "Historial", exact: true }).click();
   await expect(page.getByText("Nuevo → Ganado", { exact: true })).toBeVisible();

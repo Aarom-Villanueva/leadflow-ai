@@ -28,6 +28,7 @@ test("real notes and followups persist, escape hostile text, filter and close on
     await page.setViewportSize(viewport); expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   }
+  await page.setViewportSize({ width: 1440, height: 900 }); // LF-035: on phones the sections live in the navigation drawer
   await page.getByRole("link", { name: "Seguimientos", exact: true }).click();
   await page.getByRole("combobox", { name: "Vencimiento del seguimiento", exact: true }).selectOption("overdue");
   await page.getByRole("button", { name: "Filtrar seguimientos" }).click(); await expect(page.getByRole("heading", { name: "Llamar a prospecto" })).toBeVisible();

@@ -108,11 +108,11 @@ export function LeadsClient({ organizationId, board = false }: { organizationId:
             <td className="px-5 py-3.5"><span className="flex items-center gap-2"><Avatar name={member(lead.assignedUserId)} size="sm" />{member(lead.assignedUserId)}</span></td>
             <td className="px-5 py-3.5 text-[var(--text-secondary)]">{lead.source ?? "Sin especificar"}</td>
           </tr>; })}</tbody></table></div></Card>
-        <ul aria-label="Lista de prospectos" className="space-y-3 md:hidden">{leads.map(lead => { const stage = stageOf(lead.stageId); return <li key={lead.id} className="rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface)] p-4">
+        <section aria-label="Lista de prospectos" className="md:hidden"><ul className="space-y-3">{leads.map(lead => { const stage = stageOf(lead.stageId); return <li key={lead.id} className="rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface)] p-4">
           <div className="flex items-start justify-between gap-3"><Link href={href(lead)} className="min-w-0 break-words font-semibold underline-offset-4 hover:text-[var(--accent)] hover:underline">{lead.name}</Link>{stage && <StageBadge name={stage.name} kind={stage.kind} />}</div>
           <p className="mt-1 break-all text-[0.8125rem] text-[var(--text-secondary)]">{lead.email ?? lead.phoneE164 ?? "Sin correo"}</p>
           <p className="mt-2 text-[0.8125rem] text-[var(--text-secondary)]">{member(lead.assignedUserId)} · {lead.source ?? "Sin especificar"}</p>
-        </li>; })}</ul>
+        </li>; })}</ul></section>
       </>}
     <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-[var(--text-secondary)]">{leads.length} prospectos cargados{next ? "; hay más resultados" : ""}.</p><div className="flex flex-wrap gap-2">{!board && query.cursor && <Button disabled={loading} onClick={() => reload()}>Volver al inicio</Button>}{next && <Button disabled={loading} onClick={() => reload({ ...query, cursor: next })}>{board ? "Cargar más" : "Siguiente página"}</Button>}</div></div>
     <Dialog open={open} onClose={() => { if (!busy) setOpen(false); }} title="Nuevo prospecto" footer={null}>{error && <p role="alert" className="mb-3 text-[var(--danger)]">{error}</p>}{metadata && <LeadForm metadata={metadata} busy={busy} onSave={create} />}</Dialog>

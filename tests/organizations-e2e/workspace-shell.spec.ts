@@ -68,8 +68,8 @@ for (const role of ["owner", "admin", "sales"] as const) {
       await expect(viewer).toHaveURL(new RegExp(`/app/${org}/pipeline$`)); await expect(drawer).toBeHidden();
       if (role === "sales") {
         // The server keeps refusing; the screen explains it without showing administration data.
-        await viewer.goto(`/app/${org}/stages`); await expect(viewer.getByRole("alert")).toContainText("Permiso insuficiente");
-        await viewer.goto(`/app/${org}/administration`); await expect(viewer.getByRole("alert").first()).toBeVisible();
+        await viewer.goto(`/app/${org}/stages`); await expect(viewer.getByRole("alert").filter({ hasText: "Permiso insuficiente" })).toBeVisible();
+        await viewer.goto(`/app/${org}/administration`); await expect(viewer.getByRole("alert").filter({ hasText: /\S/ }).first()).toBeVisible();
         await expect(viewer.getByRole("region", { name: "Auditoría de la organización" })).toHaveCount(0);
         await expect(viewer.getByRole("button", { name: "Guardar perfil" })).toHaveCount(0);
       }
