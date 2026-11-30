@@ -650,7 +650,7 @@ Este registro versionado es la fuente operativa de reservas, no las notas histó
       "id": "LF-032",
       "owner": "Claude",
       "branch": "claude/great-hopper-au1q2b",
-      "state": "active",
+      "state": "completed",
       "files": [
         "docs/HANDOFF.md",
         "docs/ROADMAP.md",
@@ -672,6 +672,36 @@ Este registro versionado es la fuente operativa de reservas, no las notas histó
         ".github/workflows/ci.yml",
         "src/shared/database/migrations/0007_password_recovery.sql",
         "scripts/recovery/**"
+      ],
+      "completion": {
+        "head_sha": "a520cf94e346b0430791c8b12a7344d15506bd7e",
+        "merge_sha": "39e0140fe4ff80e9d8b31246023ebb14efbfcb49"
+      }
+
+    },
+    {
+      "id": "LF-033",
+      "owner": "Claude",
+      "branch": "claude/great-hopper-au1q2b",
+      "state": "active",
+      "files": [
+        "docs/HANDOFF.md",
+        "docs/ROADMAP.md",
+        "docs/specs/LF-033.md",
+        "package.json",
+        "package-lock.json",
+        "src/shared/database/migrations/0008_lead_imports.sql",
+        "scripts/imports/**",
+        "src/modules/imports/**",
+        "src/modules/leads/leads-client.tsx",
+        "src/app/app/[[]organizationId]/leads/import/**",
+        "src/app/api/organizations/[[]organizationId]/imports/**",
+        "tests/unit/imports/**",
+        "tests/integration/imports/**",
+        "tests/imports-e2e/**",
+        "vitest.imports.config.ts",
+        "playwright.imports.config.ts",
+        ".github/workflows/ci.yml"
       ]
     }
   ]
@@ -1178,3 +1208,21 @@ Responsable ChatGPT; revisión independiente Claude pendiente. El propietario au
 - Corrección v3 del hallazgo de Codex sobre `1c42d28f` (terminar la conexión del candado consultivo dejaba seguir a Better Auth en otra conexión), con contrato v3 escrito antes del código y reserva ampliada a `src/shared/database/migrations/0007_password_recovery.sql` y `scripts/recovery/**`: la coordinación vive dentro de las transacciones que producen los efectos (migración 0007: versión de credencial en la cuenta, sello del enlace, bloqueo de la fila de la cuenta en la primera sentencia de la recuperación y comprobación de versión al insertar cada sesión). Se eliminan el pool de coordinación y los candados consultivos; Better Auth sigue siendo responsable de la autenticación; las dos correcciones de interfaz se mantienen.
 - Regresiones de pérdida (recuperación, inicio de sesión y dos enlaces) fallan sobre una copia aislada de `1c42d28f` y pasan con v3: integración de recuperación 16/16 (cuatro ejecuciones con el código final), navegador 5/5 (10/10); identidad 16/16, invitaciones 45/45, administración 33/33; navegador identidad 1/1 e invitaciones 9/9; 205 unitarias, 230 coordinación, lint, tipos y build. Detalle, fallos propios corregidos y límites en docs/specs/LF-032.md.
 - Pendiente: CI del SHA corregido, revisión de Codex del delta y autorización separada de merge. PR DRAFT; sin merge ni auto-merge.
+
+## LF-033 — importación segura de prospectos CSV/XLSX en laboratorio local
+
+- Responsable: Claude. Revisión independiente del conjunto antes de cualquier autorización de merge (excepción puntual del propietario; no cambia AGENTS.md). Rama `claude/great-hopper-au1q2b`, reiniciada desde main `39e0140fe4ff80e9d8b31246023ebb14efbfcb49`.
+- LF-032 completed con evidencia Git real comprobada en el main actual: head `a520cf94e346b0430791c8b12a7344d15506bd7e`, merge `39e0140fe4ff80e9d8b31246023ebb14efbfcb49` (padres `a8aaaa26…` y ese head). La fusión la hizo el propietario; la revisión de Codex del delta v3 no consta antes de la fusión.
+- Contrato, esquema y permisos propuestos en docs/specs/LF-033.md antes del código. Límites de SECURITY (5 MiB, 5 000 filas, 50 columnas, 10 000 caracteres/celda, 25 MiB descomprimidos) autorizados solo para este incremento, no como decisión general de producción.
+- Dependencias aprobadas por el propietario antes de instalarlas: `csv-parse@7.0.3`, `fflate@0.8.3`, `saxes@6.0.0` (justificación y riesgos en la spec).
+- Pendiente de decisión separada: D-005bis (programación y alerta de la purga; no se activan workflows ni credenciales), análisis antimalware (evaluado, riesgo no aceptado en nombre del propietario), D-004/D-005.
+- Sin correo, IA, despliegue, gastos ni AUTOPILOT; BACKLOG y `execution_enabled=false` intactos.
+- Implementado: parser CSV/XLSX acotado (`src/modules/imports/parse.ts`), clasificación con el contrato real de prospectos, migración 0008 (staging privado con RLS por creador, owner/admin y caducidad; disparadores de inmutabilidad y auditoría `import.confirmed`; descarte por función acotada), servicios y API, pantalla `/app/{org}/leads/import` con entrada desde Prospectos, purga local `scripts/imports/purge.mjs` y pasos de CI.
+- Local: lint y tipos limpios; 221 unitarias y 230 coordinación; integración de importaciones 11/11; navegador de importaciones 5/5 (10/10); actividad 16/16 y navegador de prospectos 2/2; build correcto. Medición con el archivo límite: previsualización ~0,3 s, confirmación de 5 000 filas < 1 s; propuesta síncrona. Detalle, defectos corregidos y limitaciones en docs/specs/LF-033.md.
+- Pendiente: CI del SHA publicado, revisión independiente del conjunto y autorización separada de merge. PR DRAFT; sin merge ni auto-merge.
+- CI del candidato `4b4133623f20b20622bc0753a3bc2607873944a7` verde (run 46329235382).
+- Corrección v2 de cuatro hallazgos de Codex sobre `4b413362` (contrato v2 escrito antes del código): descompresión en streaming con entradas de 1 KiB y corte por bytes reales y por tamaño declarado; caducidad con el reloj real en la RLS, tras el bloqueo del lote y en la sentencia final de confirmación; macros detectadas por tipos de contenido y relaciones; validación completa del contenedor ZIP (directorio central, cabeceras locales, solapes, cifrado, ZIP64, tamaño y CRC). Las 24 regresiones nuevas fallan sobre una copia aislada de `4b413362` y pasan con la corrección. Local: 246 unitarias, 230 coordinación, integración 15/15 (tres veces), navegador 10/10, lint, tipos y build.
+- Pendiente: CI del SHA corregido, revisión independiente del conjunto y autorización separada de merge. PR DRAFT; sin merge ni auto-merge.
+- CI del candidato `39783ca07904344614ad7b2df68718213b7ce36f` verde (run 46330919600).
+- Corrección v2.1 del hallazgo de Codex sobre `39783ca0` (GET retenido mientras el lote caducaba de forma natural devolvía 200 con metadatos): la vigencia se comprueba con `clock_timestamp()` en una sentencia posterior a obtener el bloqueo, para todos los consumidores de `lockedBatch`. La regresión de caducidad natural sin modificar la fila retenida falla sobre el código de `39783ca0` (200) y pasa con la corrección (404 sin datos del lote). Local: integración 17/17 (tres veces), 246 unitarias, 230 coordinación, navegador 5/5, lint, tipos y build.
+- Pendiente: CI del SHA corregido, revisión independiente del conjunto y autorización separada de merge. PR DRAFT; sin merge ni auto-merge.

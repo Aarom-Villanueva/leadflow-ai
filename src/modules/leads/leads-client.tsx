@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Input, Select } from "@/components/ui/input";
@@ -45,7 +45,7 @@ export function LeadsClient({ organizationId, board = false }: { organizationId:
   }
   const member = (id: string | null) => metadata?.members.find(value => value.userId === id)?.name ?? (id ? "Miembro anterior" : "Sin asignar");
   return <div className="space-y-6">
-    <div className="flex flex-wrap items-center justify-between gap-4"><p className="text-[var(--text-secondary)]">{board ? "Mueve cada prospecto a su siguiente etapa." : "Organiza tus relaciones comerciales."}</p><Button variant="primary" disabled={!metadata || loading} onClick={() => setOpen(true)}>Nuevo prospecto</Button></div>
+    <div className="flex flex-wrap items-center justify-between gap-4"><p className="text-[var(--text-secondary)]">{board ? "Mueve cada prospecto a su siguiente etapa." : "Organiza tus relaciones comerciales."}</p><div className="flex flex-wrap gap-3">{!board && metadata && metadata.role !== "sales" && <ButtonLink href={`/app/${organizationId}/leads/import`}>Importar</ButtonLink>}<Button variant="primary" disabled={!metadata || loading} onClick={() => setOpen(true)}>Nuevo prospecto</Button></div></div>
     <Card><form onSubmit={filter} className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-4">
       <label className="space-y-1 text-sm">Buscar<Input name="q" placeholder="Nombre o correo" maxLength={100} /></label>
       <label className="space-y-1 text-sm">Etapa<Select name="stageId"><option value="">Todas las etapas</option>{metadata?.stages.map(stage => <option key={stage.id} value={stage.id}>{stage.name}</option>)}</Select></label>
