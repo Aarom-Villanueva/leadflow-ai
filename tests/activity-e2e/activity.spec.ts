@@ -19,11 +19,11 @@ test("real notes and followups persist, escape hostile text, filter and close on
   await page.getByRole("button", { name: "Editar interacción", exact: true }).click();
   await page.getByRole("form", { name: "Editar interacción", exact: true }).getByLabel("Contenido de interacción").fill("Llamada registrada y revisada");
   await page.getByRole("button", { name: "Guardar interacción", exact: true }).click(); await expect(page.getByText("Llamada registrada y revisada", { exact: true })).toBeVisible();
-  await page.getByLabel("Título del seguimiento").fill("Llamar a prospecto");
+  await page.getByRole("tab", { name: "Seguimientos", exact: true }).click(); await page.getByLabel("Título del seguimiento").fill("Llamar a prospecto");
   await page.getByRole("combobox", { name: "Responsable del seguimiento", exact: true }).selectOption({ label: "Persona Activity Browser" });
   await page.getByLabel("Vencimiento ·", { exact: false }).fill("2001-01-01T10:00");
   await page.getByRole("button", { name: "Crear seguimiento", exact: true }).click(); await expect(page.getByRole("heading", { name: "Llamar a prospecto", exact: true })).toBeVisible();
-  await page.reload(); await expect(page.getByText("Llamada registrada y revisada", { exact: true })).toBeVisible(); await expect(page.getByText("Vencido", { exact: true })).toBeVisible();
+  await page.reload(); await expect(page.getByText("Llamada registrada y revisada", { exact: true })).toBeVisible(); await page.getByRole("tab", { name: "Seguimientos", exact: true }).click(); await expect(page.getByText("Vencido", { exact: true })).toBeVisible();
   for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport); expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -48,7 +48,7 @@ test("real notes and followups persist, escape hostile text, filter and close on
   await page.reload(); await page.getByRole("combobox", { name: "Estado del seguimiento", exact: true }).selectOption("completed"); await page.getByRole("button", { name: "Filtrar seguimientos" }).click();
   await expect(page.getByRole("heading", { name: "Llamada final" })).toBeVisible(); expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.goto(detail);
-  await page.getByLabel("Título del seguimiento").fill("Cancelar llamada");
+  await page.getByRole("tab", { name: "Seguimientos", exact: true }).click(); await page.getByLabel("Título del seguimiento").fill("Cancelar llamada");
   await page.getByRole("combobox", { name: "Responsable del seguimiento", exact: true }).selectOption({ label: "Persona Activity Browser" });
   await page.getByRole("button", { name: "Crear seguimiento", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Cancelar llamada", exact: true })).toBeVisible();
@@ -59,5 +59,5 @@ test("real notes and followups persist, escape hostile text, filter and close on
   await page.getByRole("button", { name: "Archivar prospecto", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "¿Archivar este prospecto?" })).toBeVisible();
   await page.getByRole("button", { name: "Confirmar archivo" }).click(); await expect(page.getByRole("button", { name: "Registrar interacción", exact: true })).toHaveCount(0);
-  await expect(page.getByText("Llamada registrada y revisada", { exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: "Interacciones", exact: true }).click(); await expect(page.getByText("Llamada registrada y revisada", { exact: true })).toBeVisible();
 });

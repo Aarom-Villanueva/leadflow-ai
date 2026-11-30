@@ -1,7 +1,12 @@
 "use client";
 import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Banner } from "@/components/ui/banner";
 import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { SkeletonRows } from "@/components/ui/skeleton";
+import { StageBadge } from "@/components/ui/stage-badge";
 import { Input, Select } from "@/components/ui/input";
 import { commercialApi } from "./client-api";
 import type { PipelineMetadata, Stage } from "./contracts";
@@ -19,7 +24,21 @@ export function StagesClient({ organizationId }: { organizationId: string }) {
     finally { setBusy(false); }
   }
   const kinds = <><option value="open">Abierta</option><option value="won">Ganada</option><option value="lost">Perdida</option></>;
-  return <div className="space-y-5"><p className="text-[var(--text-secondary)]">Los cambios se comparten con tu equipo. Las etapas en uso conservan su tipo y no se desactivan.</p>{error && <div role="alert"><p className="text-[var(--danger)]">{error}</p><Button className="mt-2" onClick={() => { setError(""); void commercialApi<PipelineMetadata>(base + "/pipeline").then(setMetadata).catch(reason => setError(reason.message)); }}>Recargar etapas</Button></div>}{notice && <p role="status">{notice}</p>}{!metadata && !error && <p role="status">Cargando etapas…</p>}
-    {metadata?.role === "sales" ? <p role="alert">Solo propietarios y administradores pueden configurar etapas.</p> : metadata && <>{metadata.stages.map(stage => <Card key={stage.id + ":" + stage.version}><form onSubmit={event => void save(event, stage)} className="flex flex-wrap items-end gap-4" aria-label={`Editar etapa ${stage.name}`}><label className="grow space-y-1 text-sm">Nombre de etapa<Input name="name" required maxLength={60} defaultValue={stage.name} /></label><label className="space-y-1 text-sm">Tipo<Select name="kind" defaultValue={stage.kind}>{kinds}</Select></label><label className="w-24 space-y-1 text-sm">Posición<Input name="position" type="number" min={1} max={metadata.stages.length} defaultValue={stage.position} required /></label><label className="flex min-h-11 items-center gap-2 text-sm"><input name="active" type="checkbox" defaultChecked={stage.active} />Activa</label><Button type="submit" disabled={busy}>Guardar etapa</Button></form></Card>)}<Card><h2 className="mb-4 text-lg font-semibold">Nueva etapa</h2><form onSubmit={event => void save(event)} className="flex flex-wrap items-end gap-4"><label className="grow space-y-1 text-sm">Nombre de nueva etapa<Input name="name" required maxLength={60} /></label><label className="space-y-1 text-sm">Tipo de nueva etapa<Select name="kind">{kinds}</Select></label><Button type="submit" variant="primary" disabled={busy || metadata.stages.length >= 50}>Crear etapa</Button></form></Card></>}
+  const label = "space-y-1 text-[0.8125rem] font-medium text-[var(--text-secondary)]";
+  const kindBadge = (kind: Stage["kind"]) => <StageBadge name={kind === "open" ? "Abierta" : kind === "won" ? "Ganada" : "Perdida"} kind={kind} />;
+  return <div className="space-y-5">
+    {error && <Banner tone="danger" title={error} action={<Button size="sm" onClick={() => { setError(""); void commercialApi<PipelineMetadata>(base + "/pipeline").then(setMetadata).catch(reason => setError(reason.message)); }}>Recargar etapas</Button>} />}
+    {notice && <Banner tone="success" title={notice} />}{!metadata && !error && <SkeletonRows rows={4} />}
+    {metadata?.role === "sales" ? <div role="alert"><EmptyState title="Permiso insuficiente" description="Solo propietarios y administradores pueden configurar etapas. Puedes usar las etapas existentes desde Prospectos y Pipeline." /></div> : metadata && <>
+      <p className="text-[0.8125rem] text-[var(--text-secondary)]">Las etapas en uso conservan su tipo y no se desactivan. La posición define el orden de las columnas del pipeline.</p>
+      <ol className="space-y-3">{metadata.stages.map(stage => <li key={stage.id + ":" + stage.version}><Card className="!p-4"><form onSubmit={event => void save(event, stage)} className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_10rem_6rem_auto_auto]" aria-label={`Editar etapa ${stage.name}`}>
+        <label className={label}><span className="flex items-center gap-2">Nombre de etapa {kindBadge(stage.kind)}{!stage.active && <Badge>Inactiva</Badge>}</span><Input name="name" required maxLength={60} defaultValue={stage.name} /></label>
+        <label className={label}>Tipo<Select name="kind" defaultValue={stage.kind}>{kinds}</Select></label>
+        <label className={label}>Posición<Input name="position" type="number" min={1} max={metadata.stages.length} defaultValue={stage.position} required /></label>
+        <label className="flex min-h-11 items-center gap-2 text-sm"><input name="active" type="checkbox" defaultChecked={stage.active} className="size-4 accent-[var(--accent)]" />Activa</label>
+        <Button type="submit" disabled={busy}>Guardar etapa</Button>
+      </form></Card></li>)}</ol>
+      <Card><h2 className="mb-4 text-lg font-semibold">Nueva etapa</h2><form onSubmit={event => void save(event)} className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_10rem_auto]"><label className={label}>Nombre de nueva etapa<Input name="name" required maxLength={60} /></label><label className={label}>Tipo de nueva etapa<Select name="kind">{kinds}</Select></label><Button type="submit" variant="primary" disabled={busy || metadata.stages.length >= 50}>Crear etapa</Button></form></Card>
+    </>}
   </div>;
 }

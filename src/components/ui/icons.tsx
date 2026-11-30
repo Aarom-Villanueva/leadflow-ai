@@ -152,3 +152,35 @@ export function ArchiveIcon(props: SVGProps<SVGSVGElement>) {
     </Icon>
   );
 }
+
+export function HomeIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <Icon {...props}>
+      <path d="M4 11.5 12 4.5l8 7" />
+      <path d="M6.5 10v9.5h11V10" />
+      <path d="M10 19.5v-5h4v5" />
+    </Icon>
+  );
+}
+
+export function StagesIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <Icon {...props}>
+      <path d="M4 6.5h16M4 12h16M4 17.5h16" />
+      <circle cx="8" cy="6.5" r="1.75" fill="currentColor" />
+      <circle cx="15" cy="12" r="1.75" fill="currentColor" />
+      <circle cx="11" cy="17.5" r="1.75" fill="currentColor" />
+    </Icon>
+  );
+}
+
+export function SwitchIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <Icon {...props}>
+      <path d="M7 4.5 4 7.5l3 3" />
+      <path d="M4 7.5h12" />
+      <path d="m17 13.5 3 3-3 3" />
+      <path d="M20 16.5H8" />
+    </Icon>
+  );
+}

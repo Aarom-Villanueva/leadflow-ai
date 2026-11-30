@@ -60,7 +60,7 @@ export const IconButton = forwardRef<HTMLButtonElement, ButtonProps & { label: s
   { label, variant = "ghost", size = "md", className, children, ...props },
   ref,
 ) {
-  const iconSize = size === "sm" ? "size-9 px-0" : "size-11 px-0";
+  const iconSize = size === "sm" ? "size-9 !px-0" : "size-11 !px-0";
   return (
     <button ref={ref} aria-label={label} className={classesFor(variant, size, [iconSize, className].filter(Boolean).join(" "))} {...props}>
       {children}

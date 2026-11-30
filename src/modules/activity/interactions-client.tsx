@@ -1,6 +1,10 @@
 "use client";
 import { useEffect, useState, type FormEvent } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Banner } from "@/components/ui/banner";
 import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { SkeletonRows } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { commercialApi } from "@/modules/leads/client-api";
@@ -29,10 +33,17 @@ export function InteractionsClient({ organizationId, leadId, timezone, archived 
     catch (reason) { setError(reason instanceof Error ? reason.message : "No se pudo guardar."); }
     finally { setBusy(false); }
   }
-  return <section className="space-y-5" aria-labelledby="interactions-title"><h2 id="interactions-title" className="text-2xl font-semibold">Interacciones</h2>{error && <div role="alert"><p className="text-[var(--danger)]">{error}</p><Button onClick={() => { setError(""); setQuery(previous => ({ cursor: "", nonce: previous.nonce + 1 })); }}>Recargar interacciones</Button></div>}
+  return <section className="space-y-5" aria-labelledby="interactions-title">
+    <div><h2 id="interactions-title" className="text-[1.25rem] font-semibold">Interacciones</h2><p className="mt-1 text-[0.8125rem] text-[var(--text-secondary)]">Llamadas, reuniones, conversaciones y notas, de la más reciente a la más antigua. Horas en {timezone}.</p></div>
+    {error && <Banner tone="danger" title={error} action={<Button size="sm" onClick={() => { setError(""); setQuery(previous => ({ cursor: "", nonce: previous.nonce + 1 })); }}>Recargar interacciones</Button>} />}
     {!archived && <Card><h3 className="mb-4 font-semibold">{editing ? "Editar interacción" : "Registrar actividad comercial"}</h3><InteractionForm key={editing ? editing.id + ":" + editing.version : formKey} timezone={timezone} item={editing} busy={busy} save={save} />{editing && <Button className="mt-3" onClick={() => setEditing(undefined)}>Cancelar edición</Button>}</Card>}
-    {!page && !error && <p role="status">Cargando interacciones…</p>}{page?.items.length === 0 && <p>No hay interacciones registradas.</p>}
-    {page?.items.map(item => <Card key={item.id}><article><div className="flex flex-wrap justify-between gap-3"><h3 className="font-semibold">{kinds[item.kind]}</h3><span className="text-sm text-[var(--text-secondary)]">{displayInstant(item.occurredAt, timezone)}</span></div><p className="mt-3 whitespace-pre-wrap break-words text-sm">{item.body}</p><p className="my-3 text-xs text-[var(--text-secondary)]">Autor: {item.authorName ?? "Miembro"} · Versión {item.version}</p>{!archived && <Button size="sm" disabled={busy} onClick={() => setEditing(item)}>Editar interacción</Button>}</article></Card>)}
-    {page?.nextCursor && <Button onClick={() => setQuery(previous => ({ cursor: page.nextCursor!, nonce: previous.nonce + 1 }))}>Más interacciones</Button>}{query.cursor && <Button onClick={() => setQuery(previous => ({ cursor: "", nonce: previous.nonce + 1 }))}>Inicio de interacciones</Button>}
+    {!page && !error && <SkeletonRows rows={3} />}
+    {page?.items.length === 0 && <EmptyState title="No hay interacciones registradas." description={archived ? "Este prospecto está archivado." : "Registra la primera llamada, reunión o nota con el formulario."} />}
+    {page && page.items.length > 0 && <ol className="space-y-3">{page.items.map(item => <li key={item.id}><article className="rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold"><Badge tone="info">{kinds[item.kind]}</Badge></h3><span className="text-[0.8125rem] text-[var(--text-secondary)]">{displayInstant(item.occurredAt, timezone)}</span></div>
+      <p className="mt-3 whitespace-pre-wrap break-words text-[0.9375rem]">{item.body}</p>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-[var(--text-secondary)]">Autor: {item.authorName ?? "Miembro"} · Versión {item.version}</p>{!archived && <Button size="sm" variant="ghost" disabled={busy} onClick={() => setEditing(item)}>Editar interacción</Button>}</div>
+    </article></li>)}</ol>}
+    <div className="flex flex-wrap gap-2">{query.cursor && <Button onClick={() => setQuery(previous => ({ cursor: "", nonce: previous.nonce + 1 }))}>Inicio de interacciones</Button>}{page?.nextCursor && <Button onClick={() => setQuery(previous => ({ cursor: page.nextCursor!, nonce: previous.nonce + 1 }))}>Más interacciones</Button>}</div>
   </section>;
 }

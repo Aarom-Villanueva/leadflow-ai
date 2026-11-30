@@ -28,7 +28,7 @@ test("full flow with real accounts: invite, verify through Better Auth, accept, 
     await page.getByLabel("Correo de la persona invitada").fill(r.email); await page.keyboard.press("Tab"); await page.keyboard.press("ArrowDown"); await page.keyboard.press("Tab"); await expect(page.getByRole("button", { name: "Enviar invitación" })).toBeFocused();
     await page.keyboard.press("Enter"); await expect(page.getByRole("dialog")).toContainText("No crea acceso hasta que la persona la acepte"); await page.keyboard.press("Escape"); await expect(page.getByRole("dialog")).toBeHidden(); await expect(page.getByRole("button", { name: "Enviar invitación" })).toBeFocused();
     await page.keyboard.press("Enter"); await confirm(page); await confirmed(page);
-    const item = page.getByRole("listitem", { name: `Invitación ${r.email}`, exact: true }); await expect(item).toContainText("admin · Pendiente"); await expect(page.getByLabel("Correo de la persona invitada")).toHaveValue("");
+    const item = page.getByRole("listitem", { name: `Invitación ${r.email}`, exact: true }); await expect(item).toContainText("Administrador · Pendiente"); await expect(page.getByLabel("Correo de la persona invitada")).toHaveValue("");
     expect((await db.query("select count(*)::int n from memberships where organization_id=$1 and user_id=$2", [org, r.id])).rows[0].n).toBe(0);
     const acceptLink = link(r.email, "invitation"), token = acceptLink.split("#token=")[1]; expect(acceptLink).toContain("/invitations/accept#token=");
     expect((await db.query("select count(*)::int n from organization_invitations t where to_jsonb(t)::text like '%'||$1||'%'", [token])).rows[0].n).toBe(0);
@@ -45,7 +45,7 @@ test("full flow with real accounts: invite, verify through Better Auth, accept, 
     await r.page.getByRole("button", { name: "Aceptar invitación" }).focus(); await r.page.keyboard.press("Enter"); await expect(r.page.getByText("Invitación aceptada", { exact: true })).toBeVisible(); await noViolations(r.page); expect(await overflow(r.page)).toBe(true);
     await r.page.getByRole("link", { name: "Ir a la organización" }).click(); await expect(r.page).toHaveURL(new RegExp(`/app/${org}`));
     expect((await db.query("select role,revoked_at from memberships where organization_id=$1 and user_id=$2", [org, r.id])).rows).toEqual([{ role: "admin", revoked_at: null }]);
-    await page.getByRole("button", { name: "Recargar datos" }).click(); await expect(item).toContainText("admin · Aceptada"); await expect(item.getByRole("button")).toHaveCount(0);
+    await page.getByRole("button", { name: "Recargar datos" }).click(); await expect(item).toContainText("Administrador · Aceptada"); await expect(item.getByRole("button")).toHaveCount(0);
     await expect(page.getByRole("region", { name: "Auditoría de la organización" })).toContainText("Invitación aceptada"); await expect(page.getByRole("region", { name: "Auditoría de la organización" })).toContainText("Invitación enviada");
     await page.setViewportSize({ width: 390, height: 844 }); expect(await overflow(page)).toBe(true); await noViolations(page);
     expect(owner.id).not.toBe(r.id);

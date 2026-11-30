@@ -3,5 +3,5 @@ import { LeadsClient } from "@/modules/leads/leads-client";
 export const dynamic = "force-dynamic";
 export default async function Page({ params }: { params: Promise<{ organizationId: string }> }) {
   const { organizationId } = await params;
-  return <Workspace organizationId={organizationId} title="Prospectos"><LeadsClient organizationId={organizationId} /></Workspace>;
+  return <Workspace organizationId={organizationId} title="Prospectos" heading={false}><LeadsClient organizationId={organizationId} /></Workspace>;
 }

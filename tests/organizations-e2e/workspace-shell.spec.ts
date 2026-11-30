@@ -1,0 +1,77 @@
+import { test, expect, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { randomUUID } from "node:crypto";
+import { Pool } from "pg";
+// LF-035: the workspace frame with each real role (owner, admin, sales) against the real server and a disposable PostgreSQL. The interface
+// only reflects what the server already allows; a sales member reaching an owner/admin screen gets the server's refusal, never data.
+const origin = "http://127.0.0.1:4314", headers = { origin };
+function lab() {
+  const text = process.env.ORGANIZATIONS_TEST_ADMIN_URL; if (!text) throw Error("Dedicated administration test database required");
+  const u = new URL(text); if (!["127.0.0.1", "localhost", "[::1]"].includes(u.hostname) || u.search || u.pathname !== "/lf030_organizations_test") throw Error("Unsafe test database");
+  return new Pool({ connectionString: text });
+}
+async function account(page: Page, label: string) {
+  const suffix = randomUUID().slice(0, 8), name = `${label} ${suffix}`, email = `${suffix}@shell-browser.invalid`;
+  const r = await page.request.post("/api/auth/sign-up/email", { headers, data: { name, email, password: "Synthetic-browser-password-035!" } });
+  expect(r.status()).toBe(200); return { id: (await r.json()).user.id as string, name, email };
+}
+const noViolations = async (page: Page) => expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+
+for (const role of ["owner", "admin", "sales"] as const) {
+  test(`workspace frame for a real ${role}: account, organization, role, current location and permitted sections`, async ({ page, browser }) => {
+    const owner = await account(page, "Propietaria");
+    const created = await page.request.post("/api/organizations", { headers, data: { name: "Equipo marco", slug: "shell-" + randomUUID().slice(0, 8), timezone: "America/Lima" } });
+    expect(created.status()).toBe(201); const org = (await created.json()).id as string;
+    let viewer: Page = page, person = owner;
+    const context = await browser.newContext({ baseURL: origin });
+    try {
+      if (role !== "owner") {
+        viewer = await context.newPage(); person = await account(viewer, role === "admin" ? "Administrador" : "Ventas");
+        const db = lab(); try { await db.query("insert into memberships(organization_id,user_id,role) values($1,$2,$3)", [org, person.id, role]); } finally { await db.end(); }
+      }
+      const label = { owner: "Propietario", admin: "Administrador", sales: "Ventas" }[role];
+      await viewer.setViewportSize({ width: 1440, height: 900 });
+      await viewer.goto(`/app/${org}`);
+      await expect(viewer.getByRole("heading", { name: "Tu espacio de trabajo", level: 1 })).toBeVisible();
+      const nav = viewer.getByRole("navigation", { name: "Navegación principal" });
+      await expect(nav.getByRole("link", { name: "Inicio", exact: true })).toHaveAttribute("aria-current", "page");
+      for (const section of ["Dashboard", "Prospectos", "Pipeline", "Seguimientos"]) await expect(nav.getByRole("link", { name: section, exact: true })).toBeVisible();
+      await expect(nav.getByRole("link", { name: "Etapas", exact: true })).toHaveCount(role === "sales" ? 0 : 1);
+      await expect(nav.getByRole("link", { name: "Administración", exact: true })).toHaveCount(role === "sales" ? 0 : 1);
+      await expect(viewer.getByRole("complementary").getByText("Equipo marco").first()).toBeVisible();
+      // Account menu: who is signed in, where and with which role.
+      await viewer.getByLabel(`Cuenta de ${person.name}`).click();
+      await expect(viewer.getByText(person.email, { exact: true }).first()).toBeVisible();
+      await expect(viewer.locator("details[open]").getByText(label, { exact: true })).toBeVisible();
+      await viewer.keyboard.press("Escape"); await expect(viewer.getByLabel(`Cuenta de ${person.name}`)).toBeFocused();
+      await noViolations(viewer);
+      await nav.getByRole("link", { name: "Prospectos", exact: true }).click();
+      await expect(nav.getByRole("link", { name: "Prospectos", exact: true })).toHaveAttribute("aria-current", "page");
+      await expect(viewer.getByRole("heading", { name: "Prospectos", level: 1 })).toBeVisible();
+      await expect(viewer.getByRole("link", { name: "Importar" })).toHaveCount(role === "sales" ? 0 : 1);
+      await expect(viewer.getByRole("heading", { name: "Aún no tienes prospectos" })).toBeVisible();
+      await noViolations(viewer); expect(await fits(viewer)).toBe(true);
+      // Mobile: the organization and role stay visible; the drawer opens with the keyboard and Escape returns focus to its trigger.
+      await viewer.setViewportSize({ width: 390, height: 844 });
+      await expect(viewer.getByRole("banner").getByText(label, { exact: true })).toBeVisible();
+      const menu = viewer.getByRole("button", { name: "Abrir menú de navegación" });
+      await menu.focus(); await viewer.keyboard.press("Enter");
+      const drawer = viewer.getByRole("dialog", { name: "Menú de navegación" });
+      await expect(drawer.getByRole("link", { name: "Prospectos", exact: true })).toHaveAttribute("aria-current", "page");
+      await expect(drawer.getByRole("link", { name: "Administración", exact: true })).toHaveCount(role === "sales" ? 0 : 1);
+      await noViolations(viewer);
+      await viewer.keyboard.press("Escape"); await expect(drawer).toBeHidden(); await expect(menu).toBeFocused();
+      expect(await fits(viewer)).toBe(true);
+      await menu.click(); await drawer.getByRole("link", { name: "Pipeline", exact: true }).click();
+      await expect(viewer).toHaveURL(new RegExp(`/app/${org}/pipeline$`)); await expect(drawer).toBeHidden();
+      if (role === "sales") {
+        // The server keeps refusing; the screen explains it without showing administration data.
+        await viewer.goto(`/app/${org}/stages`); await expect(viewer.getByRole("alert")).toContainText("Permiso insuficiente");
+        await viewer.goto(`/app/${org}/administration`); await expect(viewer.getByRole("alert").first()).toBeVisible();
+        await expect(viewer.getByRole("region", { name: "Auditoría de la organización" })).toHaveCount(0);
+        await expect(viewer.getByRole("button", { name: "Guardar perfil" })).toHaveCount(0);
+      }
+    } finally { await context.close(); }
+  });
+}

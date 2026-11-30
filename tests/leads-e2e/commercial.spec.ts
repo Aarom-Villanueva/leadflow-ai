@@ -44,6 +44,7 @@ test("real commercial lifecycle persists across reloads, with accessibility on d
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   }
   await page.goto(detail);
+  await page.getByRole("tab", { name: "Historial", exact: true }).click();
   await expect(page.getByText("Nuevo → Ganado", { exact: true })).toBeVisible();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.getByRole("button", { name: "Archivar prospecto", exact: true }).click();
