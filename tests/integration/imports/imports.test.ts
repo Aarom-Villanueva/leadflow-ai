@@ -265,3 +265,21 @@ test("a mapping held by the batch lock until after expiry is not stored", async 
   expect((await json(await pending!)).status).toBe(404);
   expect((await admin.query("select mapping_version v,mapping->>'email' e from import_batches where id=$1", [batch.id])).rows[0]).toEqual({ v: 1, e: "1" });
 });
+// Natural expiry while the batch row is held, WITHOUT touching the held row (an update would trigger a re-evaluation that hides the defect):
+// the reader waits on the lock, the batch expires on its own, the lock is released; nothing of the batch may be returned (Codex on 39783ca0).
+test.each(["get", "errors"] as const)("a %s held by the batch lock while the batch expires naturally answers 404 with no batch metadata or content", async action => {
+  const owner = await signup("imp-natural"), org = await organization(owner);
+  const batch = await mapped(org, owner, csv(["Nombre,Correo,Teléfono,Origen", "Secreto Uno,secreto@example.test,,", "=1+1,malo,,"]));
+  await admin.query("update import_batches set expires_at=clock_timestamp()+interval '1500 milliseconds' where id=$1", [batch.id]); // set before the hold
+  const hold = await holding("select 1 from import_batches where id=$1 for update", [batch.id]); let pending: Promise<Response>;
+  try {
+    pending = call(action, org, owner, { id: batch.id });
+    expect(await until(async () => await blocked() >= 1)).toBe(true);
+    expect(await until(async () => (await admin.query("select clock_timestamp()>expires_at e from import_batches where id=$1", [batch.id])).rows[0].e, 4000)).toBe(true);
+    expect(await blocked()).toBeGreaterThanOrEqual(1); // still waiting when the batch expired
+  } finally { await hold.release(); }
+  const answer = await pending!, text = await answer.text();
+  expect(answer.status).toBe(404); expect(answer.headers.get("content-disposition")).toBeNull();
+  expect(Object.keys(JSON.parse(text)).sort()).toEqual(["code", "message", "requestId"]);
+  for (const leaked of ["Secreto", "secreto@", "Correo", "Nombre", "prospectos.csv", batch.id]) expect(text).not.toContain(leaked);
+});

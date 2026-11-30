@@ -32,9 +32,13 @@ function suggest(headers: string[]): Mapping {
 async function lockedBatch(client: PoolClient, org: string, id: string): Promise<BatchRow> {
   if (!z.uuid().safeParse(id).success) throw fail(404, "NOT_FOUND");
   // RLS: only the creator, while owner/admin, inside this organization and before expiry; anything else is indistinguishable from absence.
-  const batch = (await client.query<BatchRow & { live: boolean }>(`select ${batchColumns},expires_at>clock_timestamp() as live from import_batches where organization_id=$1 and id=$2 for update`, [org, id])).rows[0];
-  // Re-checked with the real clock after the row lock (and any earlier wait) was obtained: expiry is never judged by a frozen now().
-  if (!batch || !batch.live) throw fail(404, "NOT_FOUND");
+  const batch = (await client.query<BatchRow>(`select ${batchColumns} from import_batches where organization_id=$1 and id=$2 for update`, [org, id])).rows[0];
+  if (!batch) throw fail(404, "NOT_FOUND");
+  // Effective expiry check with PostgreSQL's real clock in a separate, later statement, once the row lock is held: an expression in the
+  // projection of the locking SELECT may be evaluated before the wait and proves nothing (contract v2). Every reader and mutation of a
+  // batch (GET, incident report, mapping, confirmation, discard) goes through here before using or returning any of its data.
+  const live = (await client.query<{ live: boolean }>("select $1::timestamptz>clock_timestamp() as live", [batch.expires_at])).rows[0].live;
+  if (!live) throw fail(404, "NOT_FOUND");
   return batch;
 }
 async function stagedRows(client: PoolClient, org: string, id: string) {
