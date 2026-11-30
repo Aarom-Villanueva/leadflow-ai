@@ -96,13 +96,13 @@ export function ImportClient({ organizationId }: { organizationId: string }) {
   const summaryRows = (s: Summary) => [["Se crearán / creados", s.created], ["Duplicados (no se crean)", s.duplicates], ["Filas inválidas", s.invalid], ["Omitidas (vacías o candidatos ambiguos)", s.omitted], ["Candidatos ambiguos", s.ambiguous]] as const;
 
   return <div className="space-y-6">
-    <h2 ref={heading} tabIndex={-1} className="text-xl font-semibold outline-none">{step === "done" ? "Importación completada" : step === "uncertain" ? "No sabemos si la importación se aplicó" : step === "expired" ? "La importación ya no está disponible" : "Importar prospectos"}</h2>
+    <h2 ref={heading} tabIndex={-1} className="text-xl font-semibold outline-none">{step === "done" ? "Importación completada" : step === "uncertain" ? "No sabemos si la importación se aplicó" : step === "expired" ? "La importación ya no está disponible" : "Elige el archivo"}</h2>
     {error && <Banner tone="danger" title={error} />}
     {metadata?.role === "sales" && <Banner tone="warning" title="Solo owner y admin pueden importar prospectos." />}
     {(step === "select" || step === "uploading" || step === "expired") && <Card className="space-y-3">
       {step === "expired" && <p>Caducó (24 h), se descartó o ya no tienes acceso. Vuelve a subir el archivo.</p>}
       <p className="text-sm text-[var(--text-secondary)]">CSV (UTF-8) o XLSX, hasta 5 MiB, 5 000 filas y 50 columnas. Nada se crea hasta que confirmes. No se admiten macros ni vínculos externos; las fórmulas no se ejecutan.</p>
-      <div className="space-y-1 text-sm"><label htmlFor="import-file" className="block">Archivo</label><Input id="import-file" type="file" accept=".csv,.xlsx" onChange={choose} disabled={busy || metadata?.role === "sales"} /></div>
+      <div className="space-y-1 text-sm"><label htmlFor="import-file" className="block">Archivo</label><Input id="import-file" type="file" accept=".csv,.xlsx" className="py-2 file:mr-3 file:rounded-[var(--radius-sm)] file:border-0 file:bg-[var(--surface-raised)] file:px-3 file:py-1.5 file:font-semibold file:text-[var(--text-primary)]" onChange={choose} disabled={busy || metadata?.role === "sales"} /></div>
       {step === "uploading" && <p role="status">Leyendo el archivo…</p>}
     </Card>}
     {batch && step !== "done" && step !== "uncertain" && step !== "expired" && <>

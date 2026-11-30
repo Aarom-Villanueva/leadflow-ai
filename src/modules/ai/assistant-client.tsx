@@ -73,19 +73,19 @@ export function AssistantClient({ organizationId, leadId }: { organizationId: st
   const copy = async () => { if (shown?.output && "body" in shown.output) { await navigator.clipboard.writeText(`${shown.output.subject}\n\n${shown.output.body}`); setCopied(true); } };
   return <Card className="space-y-4">
     <div className="flex flex-wrap items-baseline justify-between gap-2">
-      <h2 className="text-xl font-semibold">Asistente de IA</h2>
-      {usage && <p className="text-sm text-[var(--text-secondary)]">Solicitudes de hoy (UTC) en esta instalación: {usage.used} de {usage.limit}</p>}
+      <h2 className="text-[1.125rem] font-semibold">Asistente de IA</h2>
+      {usage && <p className="basis-full text-[0.8125rem] text-[var(--text-secondary)]">Solicitudes de hoy (UTC) en esta instalación: {usage.used} de {usage.limit}</p>}
     </div>
     <p className="text-sm text-[var(--text-secondary)]">Ayuda a interpretar la ficha. No envía mensajes ni cambia datos: revisa y copia lo que te sirva.</p>
-    <div className="flex flex-wrap gap-2" role="group" aria-label="Acciones del asistente">
+    <div className="grid gap-2" role="group" aria-label="Acciones del asistente">
       {(Object.keys(labels) as AiAction[]).map(action => <Button key={action} variant={current === action ? "primary" : "secondary"} aria-pressed={current === action} disabled={pending !== null} onClick={() => void generate(action)}>{pending === action ? "Generando…" : labels[action]}</Button>)}
     </div>
-    <div className="space-y-1 text-sm"><label htmlFor="ai-instructions" className="block">Indicaciones para el borrador (opcional)</label>
+    <div className="space-y-1 text-sm"><label htmlFor="ai-instructions" className="block text-[0.8125rem] font-medium text-[var(--text-secondary)]">Indicaciones para el borrador (opcional)</label>
       <textarea id="ai-instructions" maxLength={500} rows={2} value={instructions} onChange={e => setInstructions(e.target.value)} disabled={pending !== null} className="w-full rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--surface)] p-2" /></div>
     <div role="status" aria-live="polite">{pending && <p>Generando {titles[pending].toLowerCase()}…</p>}{notice && <p>{notice}</p>}</div>
     {error && <Banner tone="danger" title={error} />}
     {uncertain && <Banner tone="warning" title="La respuesta no llegó" action={<Button onClick={() => void refresh().then(ok => { if (ok) setUncertain(null); })}>Consultar estado</Button>}>No se reintenta automáticamente y la solicitud puede haberse consumido.</Banner>}
-    {<div className="flex flex-wrap gap-2 text-sm" role="group" aria-label="Resultado mostrado">
+    {<div className="flex flex-wrap gap-x-3 gap-y-1 border-t border-[var(--border)] pt-3 text-sm" role="group" aria-label="Resultado mostrado">
       {(Object.keys(labels) as AiAction[]).map(action => <button key={action} type="button" className={`underline ${current === action ? "font-semibold" : "text-[var(--accent)]"}`} aria-current={current === action ? "true" : undefined} onClick={() => { currentRef.current = action; setCurrent(action); setNotice(""); setCopied(false); }}>{titles[action]}</button>)}
     </div>}
     <section aria-label={titles[current]} className="space-y-3">

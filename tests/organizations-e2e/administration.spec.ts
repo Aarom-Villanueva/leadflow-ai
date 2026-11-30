@@ -17,7 +17,7 @@ test("real profile, role, revocation, restore, transfer and reload with keyboard
  const s=await setup(page,browser);try{
  await page.getByLabel("Nombre",{exact:true}).fill("Equipo profesional 🌎");await page.getByLabel("Zona horaria",{exact:true}).fill("America/Lima");await page.getByRole("button",{name:"Guardar perfil"}).click();await page.getByRole("dialog").getByRole("button",{name:"Volver"}).click();await expect(page.getByRole("button",{name:"Guardar perfil"})).toBeFocused();
  await page.getByRole("button",{name:"Guardar perfil"}).focus();await page.keyboard.press("Enter");await confirm(page);await confirmed(page);await expect(page.locator("#administration-status")).toBeFocused();await page.reload();await expect(page.getByLabel("Nombre",{exact:true})).toHaveValue("Equipo profesional 🌎");
- const row=page.getByRole("listitem",{name:`Miembro ${s.other.name}`,exact:true});await row.getByRole("combobox").selectOption("admin");await row.getByRole("button",{name:"Cambiar rol"}).click();await confirm(page);await confirmed(page);await expect(row).toContainText("admin · Activo · Versión 2");
+ const row=page.getByRole("listitem",{name:`Miembro ${s.other.name}`,exact:true});await row.getByRole("combobox").selectOption("admin");await row.getByRole("button",{name:"Cambiar rol"}).click();await confirm(page);await confirmed(page);await expect(row).toContainText("Administrador · Activo · Versión 2");
  await row.getByRole("button",{name:"Revocar acceso"}).click();await confirm(page);await confirmed(page);await expect(row).toContainText("Acceso revocado");expect((await s.otherPage.request.get(s.base+"/members")).status()).toBe(404);
  await row.getByRole("button",{name:"Restaurar acceso"}).click();await confirm(page);await confirmed(page);expect((await s.otherPage.request.get(s.base+"/members")).status()).toBe(200);
  await page.setViewportSize({width:390,height:844});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);expect((await new AxeBuilder({page}).analyze()).violations).toEqual([]);
@@ -51,7 +51,7 @@ test("a same-key retry rejected by a version conflict resolves the attempt; only
  expect(bodies).toHaveLength(2);expect(bodies[1]).toEqual(bodies[0]);
  // The rejection is final, but the screen still shows stale data: actions stay blocked until the explicit reload.
  await expect(page.getByRole("button",{name:"Guardar perfil"})).toBeDisabled();await expect(row.getByRole("button",{name:"Cambiar rol"})).toBeDisabled();
- await page.getByRole("button",{name:"Recargar datos"}).click();await expect(row).toContainText("admin · Activo · Versión 2");await expect(page.getByRole("alert").filter({hasText:"El cambio pendiente"})).toHaveCount(0);
+ await page.getByRole("button",{name:"Recargar datos"}).click();await expect(row).toContainText("Administrador · Activo · Versión 2");await expect(page.getByRole("alert").filter({hasText:"El cambio pendiente"})).toHaveCount(0);
  await expect(page.getByRole("button",{name:"Guardar perfil"})).toBeEnabled();await expect(row.getByRole("button",{name:"Cambiar rol"})).toBeEnabled();
  // Continuing is a new change with a new key.
  await row.getByRole("button",{name:"Revocar acceso"}).click();await confirm(page);await confirmed(page);await expect(row).toContainText("Acceso revocado");expect(bodies).toHaveLength(3);expect(bodies[2].requestId).not.toBe(bodies[0].requestId);

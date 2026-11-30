@@ -25,6 +25,7 @@ test("real registration, organization creation, session persistence, logout and 
   await anonymous.goto(workspace);
   await expect(anonymous).toHaveURL(/\/login$/);
   await empty.close();
+  await page.locator("summary").filter({ hasText: "Cuenta de Persona" }).click(); // LF-035: logout lives in the account menu
   await page.getByRole("button", { name: "Cerrar sesión" }).click();
   await expect(page).toHaveURL(/\/login$/);
   await page.goto(workspace);
