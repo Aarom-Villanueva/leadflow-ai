@@ -683,7 +683,7 @@ Este registro versionado es la fuente operativa de reservas, no las notas histó
       "id": "LF-033",
       "owner": "Claude",
       "branch": "claude/great-hopper-au1q2b",
-      "state": "active",
+      "state": "completed",
       "files": [
         "docs/HANDOFF.md",
         "docs/ROADMAP.md",
@@ -701,6 +701,34 @@ Este registro versionado es la fuente operativa de reservas, no las notas histó
         "tests/imports-e2e/**",
         "vitest.imports.config.ts",
         "playwright.imports.config.ts",
+        ".github/workflows/ci.yml"
+      ],
+      "completion": {
+        "head_sha": "33a162bfa1b6918e65a70582a8449ea358bede96",
+        "merge_sha": "a13381f3d5c3e61577ad78181258f5c9b08ebb53"
+      }
+
+    },
+    {
+      "id": "LF-034",
+      "owner": "Claude",
+      "branch": "claude/great-hopper-au1q2b",
+      "state": "active",
+      "files": [
+        "docs/HANDOFF.md",
+        "docs/ROADMAP.md",
+        "docs/specs/LF-034.md",
+        ".env.example",
+        "src/shared/database/migrations/0009_ai_assistant.sql",
+        "scripts/ai/**",
+        "src/modules/ai/**",
+        "src/modules/leads/detail-client.tsx",
+        "src/app/api/organizations/[[]organizationId]/leads/[[]leadId]/ai/**",
+        "tests/unit/ai/**",
+        "tests/integration/ai/**",
+        "tests/ai-e2e/**",
+        "vitest.ai.config.ts",
+        "playwright.ai.config.ts",
         ".github/workflows/ci.yml"
       ]
     }
@@ -1226,3 +1254,11 @@ Responsable ChatGPT; revisión independiente Claude pendiente. El propietario au
 - CI del candidato `39783ca07904344614ad7b2df68718213b7ce36f` verde (run 46330919600).
 - Corrección v2.1 del hallazgo de Codex sobre `39783ca0` (GET retenido mientras el lote caducaba de forma natural devolvía 200 con metadatos): la vigencia se comprueba con `clock_timestamp()` en una sentencia posterior a obtener el bloqueo, para todos los consumidores de `lockedBatch`. La regresión de caducidad natural sin modificar la fila retenida falla sobre el código de `39783ca0` (200) y pasa con la corrección (404 sin datos del lote). Local: integración 17/17 (tres veces), 246 unitarias, 230 coordinación, navegador 5/5, lint, tipos y build.
 - Pendiente: CI del SHA corregido, revisión independiente del conjunto y autorización separada de merge. PR DRAFT; sin merge ni auto-merge.
+
+## LF-034 — asistente de IA del CRM con adaptador Gemini y controles persistentes de uso
+
+- Responsable: Claude. Revisión independiente del conjunto antes de cualquier autorización de merge (excepción puntual del propietario para LF-034; no cambia AGENTS.md ni autoriza producción). Rama `claude/great-hopper-au1q2b`, reiniciada desde main `a13381f3d5c3e61577ad78181258f5c9b08ebb53`.
+- LF-033 completed con evidencia Git real comprobada en el main actual: head `33a162bfa1b6918e65a70582a8449ea358bede96`, merge `a13381f3d5c3e61577ad78181258f5c9b08ebb53` (padres `39e0140f…` y ese head). La fusión la hizo el propietario; no consta revisión independiente del conjunto previa.
+- Contrato, esquema, permisos y estados en docs/specs/LF-034.md antes del código. Gemini solo con transporte inyectado y fixtures: ninguna llamada a Google, sin clave, sin pagos y sin datos reales; adaptador real deshabilitado por defecto. D-007 sigue pendiente como decisión general.
+- Red: el propietario aprobó añadir `ai.google.dev` y `aistudio.google.com` (documentación oficial) a la red del entorno; el host de la API no está permitido.
+
