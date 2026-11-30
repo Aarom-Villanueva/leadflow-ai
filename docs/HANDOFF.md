@@ -713,7 +713,7 @@ Este registro versionado es la fuente operativa de reservas, no las notas histó
       "id": "LF-034",
       "owner": "Claude",
       "branch": "claude/great-hopper-au1q2b",
-      "state": "active",
+      "state": "completed",
       "files": [
         "docs/HANDOFF.md",
         "docs/ROADMAP.md",
@@ -730,6 +730,52 @@ Este registro versionado es la fuente operativa de reservas, no las notas histó
         "vitest.ai.config.ts",
         "playwright.ai.config.ts",
         ".github/workflows/ci.yml"
+      ],
+      "completion": {
+        "head_sha": "d3963833b1a1999a67308e716988de5afa167a4f",
+        "merge_sha": "9a345ead850c0cbf3d474620b62245c6161256a5"
+      }
+    },
+    {
+      "id": "LF-035",
+      "owner": "Claude",
+      "branch": "claude/great-hopper-au1q2b",
+      "state": "active",
+      "files": [
+        "docs/HANDOFF.md",
+        "docs/ROADMAP.md",
+        "docs/specs/LF-035.md",
+        "src/components/ui/**",
+        "src/app/app/**",
+        "src/app/[(]identity[)]/**",
+        "src/modules/leads/workspace.tsx",
+        "src/modules/leads/workspace-shell.tsx",
+        "src/modules/leads/leads-client.tsx",
+        "src/modules/leads/detail-client.tsx",
+        "src/modules/leads/lead-form.tsx",
+        "src/modules/leads/stages-client.tsx",
+        "src/modules/activity/interactions-client.tsx",
+        "src/modules/activity/followups-client.tsx",
+        "src/modules/ai/assistant-client.tsx",
+        "src/modules/analytics/dashboard-client.tsx",
+        "src/modules/organizations/admin-client.tsx",
+        "src/modules/organizations/create-form.tsx",
+        "src/modules/invitations/invitations-section.tsx",
+        "src/modules/invitations/accept-invitation.tsx",
+        "src/modules/invitations/verify-email.tsx",
+        "src/modules/identity/access-form.tsx",
+        "src/modules/identity/password-recovery.tsx",
+        "src/modules/identity/logout-button.tsx",
+        "src/modules/imports/import-client.tsx",
+        "tests/leads-e2e/**",
+        "tests/activity-e2e/**",
+        "tests/ai-e2e/**",
+        "tests/analytics-e2e/**",
+        "tests/organizations-e2e/**",
+        "tests/invitations-e2e/**",
+        "tests/identity-e2e/**",
+        "tests/imports-e2e/**",
+        "tests/password-recovery-e2e/**"
       ]
     }
   ]
@@ -1268,3 +1314,11 @@ Responsable ChatGPT; revisión independiente Claude pendiente. El propietario au
 - Corrección v1.1 de tres hallazgos de Codex sobre `6e3dd25c` (contrato v1.1 antes del código): clave validada solo como valor de cabecera seguro, sin formato inventado (acepta las claves de autorización `AQ.`); marcado de envío incierto resuelto solo con evidencia (liberación confirmada, cierre `failed/AI_SEND_UNCONFIRMED` sin llamada o `AI_RESULT_UNKNOWN`); lecturas y mutaciones secuenciadas y ligadas al prospecto vigente en la pantalla. Regresiones que fallan sobre `6e3dd25c` y pasan con la corrección. Local: 280 unitarias, 230 coordinación, integración 17/17 (dos veces), navegador 12/12, actividad 16/16, prospectos 2/2, actividad navegador 1/1, lint, tipos y build.
 - Pendiente: CI del SHA corregido, revisión independiente del conjunto y autorización separada de merge. PR DRAFT; sin merge ni auto-merge.
 
+
+## LF-035 — rediseño de la experiencia de la aplicación funcional
+
+- Responsable: Claude. Revisión independiente del conjunto antes de cualquier autorización de merge. Rama `claude/great-hopper-au1q2b`, reiniciada desde main `9a345ead850c0cbf3d474620b62245c6161256a5`.
+- LF-034 completed con evidencia Git real comprobada en el main actual: head `d3963833b1a1999a67308e716988de5afa167a4f`, merge `9a345ead850c0cbf3d474620b62245c6161256a5` (padres `a13381f3…` y ese head). La fusión la hizo el propietario.
+- Alcance: solo interfaz y pruebas asociadas sobre las rutas funcionales, reutilizando `src/components/ui/**` y la dirección de `/design`. Sin cambios de reglas comerciales, esquema, autenticación, permisos, cuotas ni contratos de API; sin proveedores, secretos, gastos, despliegue, IA real ni AUTOPILOT. BACKLOG y `execution_enabled=false` intactos.
+- Contrato, referencias, diagnóstico y roles reales en docs/specs/LF-035.md antes del código.
+- Pendiente: implementación, verificación con laboratorio local desechable y datos ficticios, CI del SHA publicado, revisión independiente y autorización separada de merge. PR DRAFT; sin merge ni auto-merge.
