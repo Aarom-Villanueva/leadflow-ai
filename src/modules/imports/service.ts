@@ -32,8 +32,9 @@ function suggest(headers: string[]): Mapping {
 async function lockedBatch(client: PoolClient, org: string, id: string): Promise<BatchRow> {
   if (!z.uuid().safeParse(id).success) throw fail(404, "NOT_FOUND");
   // RLS: only the creator, while owner/admin, inside this organization and before expiry; anything else is indistinguishable from absence.
-  const batch = (await client.query<BatchRow>(`select ${batchColumns} from import_batches where organization_id=$1 and id=$2 for update`, [org, id])).rows[0];
-  if (!batch) throw fail(404, "NOT_FOUND");
+  const batch = (await client.query<BatchRow & { live: boolean }>(`select ${batchColumns},expires_at>clock_timestamp() as live from import_batches where organization_id=$1 and id=$2 for update`, [org, id])).rows[0];
+  // Re-checked with the real clock after the row lock (and any earlier wait) was obtained: expiry is never judged by a frozen now().
+  if (!batch || !batch.live) throw fail(404, "NOT_FOUND");
   return batch;
 }
 async function stagedRows(client: PoolClient, org: string, id: string) {
@@ -107,8 +108,9 @@ export async function saveMapping(db: Pool, actor: string, org: string, id: stri
     if (Object.values(input.mapping).some(index => index !== null && index >= batch.headers.length)) throw fail(422, "INVALID_INPUT");
     await referencesAvailable(client, org, input.stageId, input.assignedUserId);
     const mapping = { ...input.mapping, stageId: input.stageId, assignedUserId: input.assignedUserId };
-    const updated = (await client.query<BatchRow>(`update import_batches set mapping=$3::jsonb,mapping_version=mapping_version+1,status='validated' where organization_id=$1 and id=$2 returning ${batchColumns}`,
+    const updated = (await client.query<BatchRow>(`update import_batches set mapping=$3::jsonb,mapping_version=mapping_version+1,status='validated' where organization_id=$1 and id=$2 and expires_at>clock_timestamp() returning ${batchColumns}`,
       [org, id, JSON.stringify(mapping)])).rows[0];
+    if (!updated) throw fail(404, "NOT_FOUND");
     const rows = await stagedRows(client, org, id);
     return view(client, org, updated, classify(rows, input.mapping, input.stageId, input.assignedUserId, await existingKeys(client, org, rows, input.mapping), false));
   });
@@ -146,8 +148,11 @@ export async function confirmBatch(db: Pool, actor: string, org: string, id: str
       where r.organization_id=$1 and r.batch_id=$2 and r.row_number=d.n`,
       [org, id, JSON.stringify(decisions.map(d => ({ n: d.rowNumber, s: d.status, c: d.code, l: leadOf.get(d.rowNumber) ?? null })))]);
     const summary = summarize(decisions);
-    await client.query("update import_batches set status='completed',idempotency_key=$3,request_digest=$4,summary=$5::jsonb,confirmed_at=clock_timestamp() where organization_id=$1 and id=$2",
+    // Final temporal authorization point: the batch must still be live by the real clock at the statement that completes it, after every wait
+    // (organization lock, batch row, stage and assignee locks taken by the lead triggers). Otherwise the whole transaction is rolled back.
+    const completed = await client.query("update import_batches set status='completed',idempotency_key=$3,request_digest=$4,summary=$5::jsonb,confirmed_at=clock_timestamp() where organization_id=$1 and id=$2 and expires_at>clock_timestamp()",
       [org, id, input.idempotencyKey, digest, JSON.stringify(summary)]);
+    if (completed.rowCount !== 1) throw fail(404, "NOT_FOUND");
     return { summary, replayed: false };
   });
 }

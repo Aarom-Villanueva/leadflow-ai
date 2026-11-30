@@ -47,9 +47,11 @@ create table import_rows(
 alter table import_batches enable row level security;
 alter table import_rows enable row level security;
 -- Visible only to its creator, while owner/admin with a current membership, inside the batch's organization context and before expiry.
+-- Expiry uses the real clock (clock_timestamp), not now(): now() is frozen when the transaction starts, so a statement that waited on locks
+-- past expires_at would still see the batch (contract v2).
 create policy import_batches_owner on import_batches for all
   using(organization_id::text=current_setting('app.organization_id',true) and created_by=current_setting('app.user_id',true)
-    and status<>'discarded' and expires_at>now()
+    and status<>'discarded' and expires_at>clock_timestamp()
     and exists(select 1 from memberships m where m.organization_id=import_batches.organization_id and m.user_id=current_setting('app.user_id',true) and m.revoked_at is null and m.role in('owner','admin')))
   with check(organization_id::text=current_setting('app.organization_id',true) and created_by=current_setting('app.user_id',true)
     and exists(select 1 from memberships m where m.organization_id=import_batches.organization_id and m.user_id=current_setting('app.user_id',true) and m.revoked_at is null and m.role in('owner','admin')));
@@ -111,7 +113,7 @@ create function lf_import_discard(p_org uuid,p_id uuid) returns boolean language
 begin
   update public.import_batches b set status='discarded'
    where b.organization_id=p_org and b.id=p_id and p_org::text=current_setting('app.organization_id',true)
-     and b.created_by=nullif(current_setting('app.user_id',true),'') and b.status in('previewed','validated') and b.expires_at>now()
+     and b.created_by=nullif(current_setting('app.user_id',true),'') and b.status in('previewed','validated') and b.expires_at>clock_timestamp()
      and exists(select 1 from public.memberships m where m.organization_id=p_org and m.user_id=b.created_by and m.revoked_at is null and m.role in('owner','admin'));
   return found;
 end; $$;

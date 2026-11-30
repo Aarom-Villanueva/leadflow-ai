@@ -223,3 +223,45 @@ test("measurement with the limit file (5 000 rows near 5 MiB): preview and confi
   const s0 = performance.now(); const xb = await upload(org, owner, sheet, "limite.xlsx"); const s1 = performance.now(); expect(xb.rowCount).toBe(5000);
   console.log(JSON.stringify({ csvBytes: file.byteLength, previewMs: Math.round(t1 - t0), validateMs: Math.round(t2 - t1), confirmMs: Math.round(t3 - t2), xlsxBytes: sheet.byteLength, xlsxPreviewMs: Math.round(s1 - s0), peakRssMiB: Math.round(peak / 1048576) }));
 }, 180000);
+
+// Contract v2 (Codex review): expiry is judged by the real clock after every wait, so an operation held past expires_at uses nothing.
+async function holding(sql: string, args: unknown[]) {
+  const client = await admin.connect(); await client.query("begin"); await client.query(sql, args);
+  return { client, release: async () => { await client.query("commit"); client.release(); } };
+}
+const blocked = () => count("select count(*)::int n from pg_stat_activity where datname=current_database() and wait_event_type='Lock'");
+async function until(condition: () => Promise<boolean>, ms = 5000) { const end = Date.now() + ms; while (Date.now() < end) { if (await condition()) return true; await new Promise(r => setTimeout(r, 25)); } return false; }
+const confirmationAudits = (org: string) => count("select count(*)::int n from organization_audit where organization_id=$1 and action in('import.confirmed','lead.created')", [org]);
+test.each(["organization lock", "batch row lock", "stage lock during the inserts"])("a confirmation held by the %s until after expiry uses no staging and creates no leads or confirmation audits", async kind => {
+  const owner = await signup("imp-exp"), org = await organization(owner), stage = await stageOf(org);
+  const batch = await mapped(org, owner, csv(["Nombre,Correo,Teléfono,Origen", "Uno,uno@example.test,,", "Dos,dos@example.test,,"]));
+  const audits = await confirmationAudits(org);
+  // The stage case expires on its own while the lead triggers wait for the stage: it starts valid and passes every earlier check.
+  if (kind.startsWith("stage")) await admin.query("update import_batches set expires_at=clock_timestamp()+interval '1500 milliseconds' where id=$1", [batch.id]);
+  const hold = kind.startsWith("organization") ? await holding("select pg_advisory_xact_lock(hashtextextended('lf033-import:'||$1,0))", [org])
+    : kind.startsWith("batch") ? await holding("select 1 from import_batches where id=$1 for update", [batch.id]) : await holding("select 1 from stages where id=$1 for update", [stage]);
+  let pending: Promise<Response>;
+  try {
+    await fresh(); pending = confirm(org, owner, batch.id);
+    expect(await until(async () => await blocked() >= 1)).toBe(true);
+    if (kind.startsWith("organization")) await admin.query("update import_batches set expires_at=clock_timestamp() where id=$1", [batch.id]);
+    else if (kind.startsWith("batch")) await hold.client.query("update import_batches set expires_at=clock_timestamp() where id=$1", [batch.id]);
+    else expect(await until(async () => (await admin.query("select clock_timestamp()>expires_at e from import_batches where id=$1", [batch.id])).rows[0].e, 4000)).toBe(true);
+  } finally { await hold.release(); }
+  expect((await json(await pending!)).status).toBe(404);
+  expect(await leadsOf(org)).toBe(0); expect(await confirmationAudits(org)).toBe(audits);
+  expect((await admin.query("select status,idempotency_key from import_batches where id=$1", [batch.id])).rows[0]).toEqual({ status: "validated", idempotency_key: null });
+  expect(await count("select count(*)::int n from import_rows where batch_id=$1 and status<>'pending'", [batch.id])).toBe(0);
+});
+test("a mapping held by the batch lock until after expiry is not stored", async () => {
+  const owner = await signup("imp-exp-map"), org = await organization(owner);
+  const batch = await mapped(org, owner, csv(["Nombre,Correo,Teléfono,Origen", "Uno,uno@example.test,,"]));
+  const hold = await holding("select 1 from import_batches where id=$1 for update", [batch.id]); let pending: Promise<Response>;
+  try {
+    await fresh(); pending = call("mapping", org, owner, { id: batch.id, body: { mapping: { name: 0, email: null, phone: null, source: null }, stageId: await stageOf(org), assignedUserId: null, expectedVersion: 1 } });
+    expect(await until(async () => await blocked() >= 1)).toBe(true);
+    await hold.client.query("update import_batches set expires_at=clock_timestamp() where id=$1", [batch.id]);
+  } finally { await hold.release(); }
+  expect((await json(await pending!)).status).toBe(404);
+  expect((await admin.query("select mapping_version v,mapping->>'email' e from import_batches where id=$1", [batch.id])).rows[0]).toEqual({ v: 1, e: "1" });
+});
