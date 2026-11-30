@@ -78,3 +78,24 @@ describe("configuration fails closed", () => {
     expect(resolveProvider({ LEADFLOW_AI_PROVIDER: "gemini", LEADFLOW_AI_GEMINI_ENABLED: "true", LEADFLOW_AI_GEMINI_MODEL: "gemini-3.5-flash-lite", GEMINI_API_KEY: KEY }, never)).toMatchObject({ name: "gemini", model: "gemini-3.5-flash-lite" });
   });
 });
+
+describe("API key formats (contract v1.1): no invented format, only header safety", () => {
+  // Synthetic values shaped like an authorization key (AQ. prefix) and like a standard key; never a real key.
+  const AUTH = "AQ.Ab8RN6Lsynthetic_value-0123456789.abcdefghijklmnopqrstuvwxyzABCD", STANDARD = "AIzaSy" + "A".repeat(33);
+  const base = { LEADFLOW_AI_PROVIDER: "gemini", LEADFLOW_AI_GEMINI_ENABLED: "true", LEADFLOW_AI_GEMINI_MODEL: "gemini-3.5-flash-lite" };
+  const never: Transport = async () => { throw new Error("must not be called"); };
+  test.each([["authorization key (AQ.)", AUTH], ["standard key", STANDARD]])("%s is accepted and sent unchanged in x-goog-api-key", async (_, key) => {
+    expect(resolveProvider({ ...base, GEMINI_API_KEY: key }, never)).toMatchObject({ name: "gemini" });
+    const sent: string[] = [];
+    await createGeminiProvider({ apiKey: key, model: "gemini-3.5-flash-lite", transport: async (_url, init) => { sent.push(init.headers["x-goog-api-key"]); return { status: 200, text: async () => JSON.stringify(ok('{"summary":"x","highlights":[]}')) }; } }).generate(request, new AbortController().signal);
+    expect(sent).toEqual([key]);
+  });
+  test.each([
+    ["a space", "AQ.abc def0123456789"], ["a line break (header injection)", "AQ.abcdef0123456789\r\nX-Evil: 1"], ["a tab", "AQ.abcdef\t0123456789"],
+    ["non-ASCII", "AQ.abcdéf0123456789"], ["a control character", "AQ.abcdef0123456789\u0000"], ["too short", "AQ.short"], ["too long", "AQ." + "a".repeat(1030)],
+    ["surrounding whitespace", " " + AUTH],
+  ])("a key with %s fails closed without any request", (_, key) => {
+    let thrown: unknown; try { resolveProvider({ ...base, GEMINI_API_KEY: key }, never); } catch (error) { thrown = error; }
+    expect((thrown as ProviderConfigError).code).toBe("AI_PROVIDER_NOT_CONFIGURED");
+  });
+});

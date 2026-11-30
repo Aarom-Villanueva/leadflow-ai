@@ -6,13 +6,19 @@ import { jsonSchemas, type AiProvider, type ProviderRequest, type ProviderResult
  * logged, returned or placed in a URL, and error bodies from the provider are never read into messages or storage.
  */
 export const ALLOWED_GEMINI_MODELS = ["gemini-3.5-flash-lite"] as const;
+/**
+ * The official API key page documents standard and authorization keys (the latter, e.g. with an "AQ." prefix, are AI Studio's default) and
+ * no format for either, so none is assumed: the key must only be safe as an HTTP header value — visible ASCII (0x21–0x7E), no whitespace,
+ * control or non-ASCII characters (which could break or inject headers) — and of bounded length.
+ */
+export function headerSafeKey(key: string) { return key.length >= 16 && key.length <= 1024 && /^[\x21-\x7e]+$/.test(key); }
 export type Transport = (url: string, init: { method: "POST"; headers: Record<string, string>; body: string; signal: AbortSignal }) => Promise<{ status: number; text(): Promise<string> }>;
 const ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/";
 const FAILED_FINISH: Record<string, "AI_TRUNCATED" | "AI_BLOCKED"> = { MAX_TOKENS: "AI_TRUNCATED", SAFETY: "AI_BLOCKED", RECITATION: "AI_BLOCKED", BLOCKLIST: "AI_BLOCKED", PROHIBITED_CONTENT: "AI_BLOCKED", SPII: "AI_BLOCKED", LANGUAGE: "AI_BLOCKED" };
 
 export function createGeminiProvider(options: { apiKey: string; model: (typeof ALLOWED_GEMINI_MODELS)[number]; transport: Transport }): AiProvider {
   if (!ALLOWED_GEMINI_MODELS.includes(options.model)) throw new Error("Model not allowed");
-  if (!/^[A-Za-z0-9_-]{20,200}$/.test(options.apiKey)) throw new Error("Invalid API key format");
+  if (!headerSafeKey(options.apiKey)) throw new Error("Invalid API key");
   return {
     name: "gemini", model: options.model,
     async generate(request: ProviderRequest, signal: AbortSignal): Promise<ProviderResult> {

@@ -57,14 +57,11 @@ export async function runAssistant(db: Pool, actor: string, org: string, leadId:
     if (row.status === "reserved" || row.status === "sent") throw fail(409, "AI_IN_PROGRESS");
     return view(row, true);
   }
-  let sent = false;
-  try { sent = (await withActor(db, actor, client => client.query<{ ok: boolean }>("select lf_ai_mark_sent($1) ok", [id]))).rows[0].ok; }
-  catch { sent = false; }
-  if (!sent) {
-    // Not sent: the unit can safely go back (if the database is reachable; otherwise the lease expires and it is reported as interrupted).
-    await withActor(db, actor, client => client.query("select lf_ai_release($1)", [id])).catch(() => undefined);
-    throw fail(503, "AI_UNAVAILABLE");
-  }
+  // Contract v1.1: true = marked and committed; false = confirmed not sendable; "unknown" = the answer was lost (it may have committed).
+  let marked: boolean | "unknown";
+  try { marked = (await withActor(db, actor, client => client.query<{ ok: boolean }>("select lf_ai_mark_sent($1) ok", [id]))).rows[0].ok; }
+  catch { marked = "unknown"; }
+  if (marked !== true) return settleUnsent(db, actor, org, lead, id);
   const timeoutMs = deps.timeoutMs ?? LIMITS.timeoutMs, controller = new AbortController();
   let timer: NodeJS.Timeout | undefined;
   let result: ProviderResult;
@@ -88,6 +85,25 @@ export async function runAssistant(db: Pool, actor: string, org: string, leadId:
   }
   const row = await readOne(db, actor, org, lead, id);
   if (!row) throw fail(404, "NOT_FOUND");
+  return view(row);
+}
+
+/**
+ * The provider was not called. "No consumption" is only stated with evidence: a confirmed release (the row was still reserved). If the
+ * marking did commit (row sent), the unit is consumed and the request is closed as failed/AI_SEND_UNCONFIRMED, without calling the provider.
+ * If neither can be confirmed, the outcome stays unknown: nothing is released or sent, and the lease turns the row into uncertain.
+ */
+async function settleUnsent(db: Pool, actor: string, org: string, lead: string, id: string): Promise<AiRequestView> {
+  let released: boolean;
+  try { released = (await withActor(db, actor, client => client.query<{ ok: boolean }>("select lf_ai_release($1) ok", [id]))).rows[0].ok; }
+  catch { throw fail(503, "AI_RESULT_UNKNOWN"); }
+  if (released) throw fail(503, "AI_UNAVAILABLE");
+  let final: string;
+  try { final = (await withActor(db, actor, client => client.query<{ s: string }>("select lf_ai_finish($1,'failed','AI_SEND_UNCONFIRMED',null,null,null,null,null) s", [id]))).rows[0].s; }
+  catch { throw fail(503, "AI_RESULT_UNKNOWN"); }
+  if (final !== "failed") throw fail(503, "AI_RESULT_UNKNOWN");
+  const row = await readOne(db, actor, org, lead, id).catch(() => undefined);
+  if (!row) throw fail(503, "AI_RESULT_UNKNOWN");
   return view(row);
 }
 

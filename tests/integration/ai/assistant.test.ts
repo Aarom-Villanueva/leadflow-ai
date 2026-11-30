@@ -207,3 +207,54 @@ test("stored outputs are readable only while valid: 24 h retention, same person,
   await admin.query("update ai_requests set output_expires_at=now()-interval '1 second'");
   expect((await assistantState(runtime, owner.id, org, id)).requests[0]).toMatchObject({ status: "completed", output: null });
 });
+
+// Contract v1.1: the mark-sent transaction may commit and its answer be lost. A pool wrapper runs the real COMMIT and then throws, or throws
+// instead of committing, or also makes the database unreachable afterwards; or a concurrent change makes the marking confirm false.
+type Fault = "after-commit" | "before-commit" | "after-commit-then-down" | "lease-expired-first";
+function faulty(fault: Fault) {
+  const pool = new Pool({ connectionString: lab.runtimeUrl, max: 4 }); pool.on("error", () => {});
+  const connect = pool.connect.bind(pool) as () => Promise<import("pg").PoolClient>, wrapped = new WeakSet<object>(); let down = false;
+  (pool as unknown as { connect: () => Promise<unknown> }).connect = async () => {
+    if (down) throw new Error("database unreachable");
+    const client = await connect();
+    if (!wrapped.has(client)) {
+      wrapped.add(client); const query = client.query.bind(client) as (...a: unknown[]) => Promise<unknown>; let marking = false;
+      (client as unknown as { query: (...a: unknown[]) => Promise<unknown> }).query = async (...args: unknown[]) => {
+        const text = typeof args[0] === "string" ? args[0] : "";
+        if (text.includes("lf_ai_mark_sent")) { marking = true; if (fault === "lease-expired-first") await admin.query("update ai_requests set lease_until=now()-interval '1 second' where status='reserved'"); }
+        if (text === "commit" && marking && fault !== "lease-expired-first") {
+          marking = false;
+          if (fault === "before-commit") throw new Error("connection lost before commit");
+          await query(...args); if (fault === "after-commit-then-down") down = true;
+          throw new Error("connection lost after commit"); // the COMMIT really happened; only its answer is lost
+        }
+        return query(...args);
+      };
+    }
+    return client;
+  };
+  return { pool, up: () => { down = false; } };
+}
+test.each([
+  ["after-commit", "failed", "AI_SEND_UNCONFIRMED", 1],
+  ["before-commit", "released", null, 0],
+  ["lease-expired-first", "released", null, 0],
+] as const)("marking as sent with its confirmation lost (%s): never claims no consumption without a confirmed release, never sends", async (fault, status, code, units) => {
+  await resetUsage(); const owner = await signup("ai-mark"), org = await organization(owner), id = await lead(owner, org), f = faulty(fault);
+  let calls = 0; const provider = createSimulatedProvider(async () => { calls++; return { kind: "ok", value: { summary: "x", highlights: [] }, usage: {} }; });
+  try {
+    const outcome = await runAssistant(f.pool, owner.id, org, id, { action: "summary", idempotencyKey: randomUUID() }, { provider }).then(r => r, (e: { code?: string }) => e.code);
+    if (status === "released") expect(outcome).toBe("AI_UNAVAILABLE"); else expect(outcome).toMatchObject({ status, code });
+  } finally { await f.pool.end(); }
+  expect(calls).toBe(0); expect(await used()).toBe(units);
+  expect((await admin.query("select status,error_code from ai_requests")).rows).toEqual([{ status, error_code: code }]);
+});
+test("marking as sent with its confirmation lost and the database unreachable: unknown, no release, no send, no later invocation", async () => {
+  await resetUsage(); const owner = await signup("ai-mark-down"), org = await organization(owner), id = await lead(owner, org), f = faulty("after-commit-then-down"), key = randomUUID();
+  let calls = 0; const provider = createSimulatedProvider(async () => { calls++; return { kind: "ok", value: { summary: "x", highlights: [] }, usage: {} }; });
+  try { expect(await codeOf(runAssistant(f.pool, owner.id, org, id, { action: "summary", idempotencyKey: key }, { provider }))).toBe("AI_RESULT_UNKNOWN"); } finally { await f.pool.end(); }
+  expect(calls).toBe(0); expect(await used()).toBe(1); expect((await admin.query("select status from ai_requests")).rows).toEqual([{ status: "sent" }]);
+  expect(await codeOf(ask(owner, org, id, "summary", key, { provider }))).toBe("AI_IN_PROGRESS");
+  await admin.query("update ai_requests set lease_until=now()-interval '1 second'");
+  expect(await ask(owner, org, id, "summary", key, { provider })).toMatchObject({ status: "uncertain", code: "AI_LEASE_EXPIRED", replayed: true }); expect(calls).toBe(0); expect(await used()).toBe(1);
+});

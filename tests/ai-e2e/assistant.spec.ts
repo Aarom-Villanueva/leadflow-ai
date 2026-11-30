@@ -80,3 +80,37 @@ test("the installation's daily limit is explained without consuming anything", a
     expect((await db.query("select count(*)::int n from ai_requests r join leads l on l.id=r.lead_id where l.organization_id=$1", [org])).rows[0].n).toBe(0);
   } finally { await db.query("delete from ai_usage_days"); await db.end(); }
 });
+
+// Contract v1.1: readings and mutations are sequenced; an answer started earlier never replaces a newer state (Codex on 6e3dd25c).
+async function holdGets(page: Page, which: (n: number) => boolean) {
+  let n = 0; const held: (() => void)[] = [];
+  await page.route("**/leads/*/ai", async route => {
+    if (route.request().method() !== "GET") return route.continue();
+    if (!which(++n)) return route.continue();
+    const response = await route.fetch(); // real answer, captured now, delivered later
+    await new Promise<void>(r => held.push(r)); return route.fulfill({ response });
+  });
+  return { held, count: () => n };
+}
+test("a held initial reading (empty, older counter) never erases a newer result or counter, also across a UTC day change", async ({ page }) => {
+  const { org, leads } = await workspace(page, "inicial"); const db = admin();
+  try {
+    await db.query("insert into ai_usage_days(day,used) values((clock_timestamp() at time zone 'UTC')::date,5) on conflict(day) do update set used=5");
+    const gets = await holdGets(page, n => n === 1);
+    await page.goto(`/app/${org}/leads/${leads[0]}`); await expect.poll(() => gets.held.length).toBe(1);
+    await db.query("delete from ai_usage_days"); // the UTC day changed: the counter starts again
+    await page.getByRole("button", { name: "Resumir" }).click();
+    await expect(page.getByRole("region", { name: "Resumen" })).toContainText("Simulación: Ana Prueba"); await expect(page.getByText(/: 1 de 20/)).toBeVisible();
+    gets.held[0](); await page.waitForTimeout(700);
+    await expect(page.getByRole("region", { name: "Resumen" })).toContainText("Simulación: Ana Prueba"); await expect(page.getByText(/: 1 de 20/)).toBeVisible(); await expect(page.getByText(/: 5 de 20/)).toHaveCount(0);
+  } finally { await db.query("delete from ai_usage_days"); await db.end(); }
+});
+test("reordered refreshes: the refresh after the first request arriving last never replaces the state after the second", async ({ page }) => {
+  const { org, leads } = await workspace(page, "reorden"); const gets = await holdGets(page, n => n === 2);
+  await page.goto(`/app/${org}/leads/${leads[0]}`); await expect(page.getByText(/: 0 de 20/)).toBeVisible();
+  await page.getByRole("button", { name: "Resumir" }).click(); await expect.poll(() => gets.held.length).toBe(1); // refresh #2 held (counter 1)
+  await page.getByRole("button", { name: "Preparar borrador" }).click(); await expect(page.getByText(/: 2 de 20/)).toBeVisible(); // refresh #3 delivered
+  gets.held[0](); await page.waitForTimeout(700);
+  await expect(page.getByText(/: 2 de 20/)).toBeVisible(); await expect(page.getByRole("region", { name: "Borrador de mensaje" })).toContainText("Seguimiento con Ana Prueba");
+  await page.getByRole("button", { name: "Resumen", exact: true }).click(); await expect(page.getByRole("region", { name: "Resumen" })).toContainText("Simulación: Ana Prueba");
+});

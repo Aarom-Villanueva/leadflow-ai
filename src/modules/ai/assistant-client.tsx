@@ -10,7 +10,7 @@ const titles: Record<AiAction, string> = { summary: "Resumen", recommendations: 
 const failures: Record<string, string> = {
   AI_EMPTY: "El modelo no devolvió contenido.", AI_TRUNCATED: "La respuesta quedó incompleta y se descartó.", AI_BLOCKED: "El proveedor bloqueó la respuesta.",
   AI_INVALID_OUTPUT: "La respuesta no tenía el formato esperado y se descartó.", AI_OUTPUT_REJECTED: "La respuesta contenía contenido no permitido y se descartó.",
-  AI_PROVIDER_REJECTED: "El proveedor rechazó la solicitud.", AI_PROVIDER_LIMIT: "El proveedor alcanzó su límite.", MEMBERSHIP_REVOKED: "Tu acceso cambió durante la generación.",
+  AI_PROVIDER_REJECTED: "El proveedor rechazó la solicitud.", AI_SEND_UNCONFIRMED: "No se envió al proveedor, pero la solicitud quedó contabilizada.", AI_PROVIDER_LIMIT: "El proveedor alcanzó su límite.", MEMBERSHIP_REVOKED: "Tu acceso cambió durante la generación.",
 };
 type Answer = { ok: boolean; status: number; body: Record<string, unknown> | null };
 async function call(url: string, init?: RequestInit): Promise<Answer> {
@@ -30,25 +30,36 @@ export function AssistantClient({ organizationId, leadId }: { organizationId: st
   const [current, setCurrent] = useState<AiAction>("summary"), [instructions, setInstructions] = useState(""), [pending, setPending] = useState<AiAction | null>(null);
   const [error, setError] = useState(""), [notice, setNotice] = useState(""), [copied, setCopied] = useState(false), [uncertain, setUncertain] = useState<AiAction | null>(null);
   const inFlight = useRef(false), currentRef = useRef<AiAction>("summary");
-  const apply = useCallback((answer: Answer | null) => {
-    if (!answer?.ok || !answer.body) return false;
+  // Contract v1.1: every reading and mutation takes a sequence number when it starts; an answer is applied only if it is newer than the last
+  // applied one and belongs to the lead on screen. The counter is always the latest reading's, even if smaller (a new UTC day).
+  const issued = useRef(0), applied = useRef(0), mounted = useRef(true), activeUrl = useRef(url);
+  const apply = useCallback((answer: Answer | null, sequence: number, from: string) => {
+    if (!mounted.current || from !== activeUrl.current || sequence <= applied.current || !answer?.ok || !answer.body) return false;
+    applied.current = sequence;
     const list = (answer.body.requests as AiRequestView[] | undefined) ?? [];
     setResults(Object.fromEntries(list.map(r => [r.action, r]))); setUsage(answer.body.usage as UsageView);
     return true;
   }, []);
-  const refresh = useCallback(async () => apply(await call(url).catch(() => null)), [apply, url]);
-  // Recovers the latest results after a reload; ignored if the component is gone.
-  useEffect(() => { let alive = true; call(url).then(answer => { if (alive) apply(answer); }).catch(() => undefined); return () => { alive = false; }; }, [apply, url]);
+  const refresh = useCallback(async () => { const sequence = ++issued.current, from = url; return apply(await call(from).catch(() => null), sequence, from); }, [apply, url]);
+  // Recovers the latest results after a reload; ignored once the component or the lead is gone.
+  useEffect(() => {
+    mounted.current = true; activeUrl.current = url; const sequence = ++issued.current;
+    call(url).then(answer => { apply(answer, sequence, url); }).catch(() => undefined);
+    return () => { mounted.current = false; };
+  }, [apply, url]);
   async function generate(action: AiAction) {
     if (inFlight.current) return; // double click
     inFlight.current = true; currentRef.current = action; setCurrent(action); setPending(action); setError(""); setNotice(""); setCopied(false); setUncertain(null);
-    const key = crypto.randomUUID();
+    const key = crypto.randomUUID(), sequence = ++issued.current, from = url;
     let answer: Answer | null = null;
-    try { answer = await call(url, { method: "POST", body: JSON.stringify({ action, idempotencyKey: key, ...(action === "draft" && instructions.trim() ? { instructions: instructions.trim() } : {}) }) }); }
+    try { answer = await call(from, { method: "POST", body: JSON.stringify({ action, idempotencyKey: key, ...(action === "draft" && instructions.trim() ? { instructions: instructions.trim() } : {}) }) }); }
     catch { answer = null; }
+    if (!mounted.current || from !== activeUrl.current) { inFlight.current = false; return; } // another lead is on screen now
     inFlight.current = false; setPending(null);
     const request = answer?.body?.request as AiRequestView | undefined;
     if (answer?.ok && request && request.action === action) {
+      // Newer than any reading started before this request: such readings can no longer erase it.
+      applied.current = Math.max(applied.current, sequence);
       setResults(previous => ({ ...previous, [action]: request })); void refresh();
       if (currentRef.current !== action) setNotice(`${titles[action]} listo: selecciónalo para verlo.`);
       return;
