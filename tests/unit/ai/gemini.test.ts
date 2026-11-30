@@ -47,7 +47,7 @@ describe("responses", () => {
     expect(await run(answer(body))).toMatchObject({ kind: "failed", code });
   });
   test("HTTP errors are classified without ever reading the provider's error text into the result", async () => {
-    const leaky = (status: number) => answer({ error: { message: `bad key ${KEY} for project gen-lang-client-0784192476` } }, status);
+    const leaky = (status: number) => answer({ error: { message: `bad key ${KEY} for project gen-lang-client-0000000000` } }, status);
     for (const [status, expected] of [[400, { kind: "failed", code: "AI_PROVIDER_REJECTED" }], [403, { kind: "failed", code: "AI_PROVIDER_REJECTED" }], [429, { kind: "failed", code: "AI_PROVIDER_LIMIT" }], [500, { kind: "uncertain", code: "AI_PROVIDER_UNAVAILABLE" }], [503, { kind: "uncertain", code: "AI_PROVIDER_UNAVAILABLE" }]] as const) {
       const result = await run(leaky(status)); expect(result).toMatchObject(expected); expect(JSON.stringify(result)).not.toMatch(/bad key|gen-lang|fixture-key/);
     }
