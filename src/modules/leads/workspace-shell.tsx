@@ -60,12 +60,28 @@ function AccountMenu({ user, org }: { user: ShellUser; org: ShellOrganization })
   </details>;
 }
 
+/** The `lg` breakpoint of Tailwind 4 (64rem, not redefined in this project): from here the sidebar is shown and the drawer is `lg:hidden`. */
+const DESKTOP = "(min-width: 64rem)";
 function Drawer({ open, onClose, org }: { open: boolean; onClose: () => void; org: ShellOrganization }) {
-  const ref = useRef<HTMLDialogElement>(null), trigger = useRef<Element | null>(null), pathname = usePathname();
+  const ref = useRef<HTMLDialogElement>(null), trigger = useRef<Element | null>(null), toDesktop = useRef(false), pathname = usePathname();
   useEffect(() => { const dialog = ref.current; if (!dialog) return; if (open && !dialog.open) { trigger.current = document.activeElement; dialog.showModal(); } else if (!open && dialog.open) dialog.close(); }, [open]);
   useEffect(() => { ref.current?.close(); }, [pathname]);
+  // A modal dialog hidden by `lg:hidden` would stay open and keep the whole page inert: close it for real when the desktop layout appears.
+  // The `close` event then syncs React state as in every other close.
+  useEffect(() => {
+    const desktop = window.matchMedia(DESKTOP);
+    const sync = () => { const dialog = ref.current; if (desktop.matches && dialog?.open) { toDesktop.current = true; dialog.close(); } };
+    sync(); desktop.addEventListener("change", sync);
+    return () => desktop.removeEventListener("change", sync);
+  }, []);
+  function restoreFocus() {
+    if (!toDesktop.current) { if (trigger.current instanceof HTMLElement) trigger.current.focus(); return; }
+    // The menu button is hidden on desktop: focus the current section in the visible sidebar, or the main content.
+    toDesktop.current = false;
+    (document.querySelector<HTMLElement>('#desktop-navigation [aria-current="page"]') ?? document.getElementById("main"))?.focus();
+  }
   return <dialog ref={ref} aria-label="Menú de navegación" className="m-0 h-full max-h-none w-80 max-w-[88vw] overflow-y-auto border-r border-[var(--border-strong)] bg-[var(--surface)] p-0 text-[var(--text-primary)] backdrop:bg-black/60 lg:hidden" style={{ insetInlineStart: 0, insetBlockStart: 0 }}
-    onClose={() => { onClose(); if (trigger.current instanceof HTMLElement) trigger.current.focus(); }} onCancel={event => { event.preventDefault(); ref.current?.close(); }}>
+    onClose={() => { onClose(); restoreFocus(); }} onCancel={event => { event.preventDefault(); ref.current?.close(); }}>
     {open && <><div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3"><Brand /><IconButton label="Cerrar menú" onClick={() => ref.current?.close()}><CloseIcon /></IconButton></div>
     <div className="space-y-4 p-4"><OrganizationBlock org={org} /><nav aria-label="Navegación principal" className="flex flex-col gap-1"><Navigation org={org} /></nav></div></>}
   </dialog>;
@@ -79,7 +95,7 @@ export function WorkspaceShell({ org, user, section, children }: { org: ShellOrg
       <div className="sticky top-0 flex h-screen flex-col gap-5 overflow-y-auto p-4">
         <Link href="/organizations" className="rounded px-1 py-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"><Brand /></Link>
         <OrganizationBlock org={org} />
-        <nav aria-label="Navegación principal" className="flex flex-col gap-1"><Navigation org={org} /></nav>
+        <nav id="desktop-navigation" aria-label="Navegación principal" className="flex flex-col gap-1"><Navigation org={org} /></nav>
       </div>
     </aside>
     <div className="flex min-w-0 flex-1 flex-col">

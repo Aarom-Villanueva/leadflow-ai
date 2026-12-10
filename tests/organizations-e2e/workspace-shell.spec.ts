@@ -76,3 +76,47 @@ for (const role of ["owner", "admin", "sales"] as const) {
     } finally { await context.close(); }
   });
 }
+
+// LF-035 v1.1: a drawer left open on a phone must not survive as an invisible modal when the window grows to the desktop breakpoint
+// (Tailwind lg, 64rem). Two full cycles, so state left over from the first one is caught by the second.
+test("the mobile drawer closes and stops being modal at the desktop breakpoint; the sidebar works at once and the drawer keeps working on phones", async ({ page }) => {
+  await account(page, "Propietaria");
+  const created = await page.request.post("/api/organizations", { headers, data: { name: "Equipo cajón", slug: "drawer-" + randomUUID().slice(0, 8), timezone: "America/Lima" } });
+  expect(created.status()).toBe(201); const org = (await created.json()).id as string;
+  const dialog = page.locator('dialog[aria-label="Menú de navegación"]');
+  const state = () => dialog.evaluate((element: HTMLDialogElement) => ({ open: element.open, modal: element.matches(":modal") }));
+  const sidebar = page.getByRole("complementary").getByRole("navigation", { name: "Navegación principal" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/app/${org}/leads`); await expect(page.getByRole("heading", { name: "Prospectos", level: 1 })).toBeVisible();
+  for (const [round, target] of [[1, "Dashboard"], [2, "Seguimientos"]] as const) {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const menu = page.getByRole("button", { name: "Abrir menú de navegación" });
+    await expect(menu).toBeVisible(); expect(await state(), `round ${round}: closed on a phone`).toEqual({ open: false, modal: false });
+    await menu.click(); await expect(page.getByRole("dialog", { name: "Menú de navegación" })).toBeVisible();
+    expect(await state()).toEqual({ open: true, modal: true });
+    // Grow to desktop with the drawer open: it must close by itself, stop being modal and leave the focus on something visible.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect.poll(state, { message: `round ${round}: closed at the desktop breakpoint` }).toEqual({ open: false, modal: false });
+    const focused = page.locator(":focus");
+    await expect(focused).toHaveCount(1); await expect(focused).toBeVisible(); await expect(menu).toBeHidden();
+    // Keyboard first, from wherever the focus was left, without pressing Escape: the next sidebar link takes the focus and Enter follows it.
+    await page.keyboard.press("Tab");
+    const href = await page.evaluate(() => document.activeElement?.getAttribute("href") ?? "");
+    expect(href, `round ${round}: Tab reaches a sidebar link`).toMatch(new RegExp(`^/app/${org}/`));
+    await expect(page.locator(":focus")).toBeVisible();
+    await page.keyboard.press("Enter"); await expect(page).toHaveURL(new RegExp(`${href}$`));
+    // Then the mouse, on a different section of the sidebar.
+    await sidebar.getByRole("link", { name: target, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/app/${org}/${target === "Dashboard" ? "dashboard" : "followups"}$`));
+    await expect(sidebar.getByRole("link", { name: target, exact: true })).toHaveAttribute("aria-current", "page");
+    // Back on a phone: closed, opens again, Escape closes it and the focus returns to the menu button.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(menu).toBeVisible(); expect(await state()).toEqual({ open: false, modal: false });
+    await menu.click(); expect(await state()).toEqual({ open: true, modal: true });
+    await page.keyboard.press("Escape");
+    await expect.poll(state).toEqual({ open: false, modal: false }); await expect(menu).toBeFocused();
+    await menu.click(); await page.getByRole("button", { name: "Cerrar menú" }).click();
+    await expect.poll(state).toEqual({ open: false, modal: false }); await expect(menu).toBeFocused();
+    expect(await fits(page)).toBe(true);
+  }
+});
