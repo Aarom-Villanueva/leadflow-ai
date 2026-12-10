@@ -677,6 +677,7 @@ Este registro versionado es la fuente operativa de reservas, no las notas histó
         "head_sha": "a520cf94e346b0430791c8b12a7344d15506bd7e",
         "merge_sha": "39e0140fe4ff80e9d8b31246023ebb14efbfcb49"
       }
+
     },
     {
       "id": "LF-033",
@@ -706,6 +707,7 @@ Este registro versionado es la fuente operativa de reservas, no las notas histó
         "head_sha": "33a162bfa1b6918e65a70582a8449ea358bede96",
         "merge_sha": "a13381f3d5c3e61577ad78181258f5c9b08ebb53"
       }
+
     },
     {
       "id": "LF-034",
@@ -1350,3 +1352,4 @@ Responsable ChatGPT; revisión independiente Claude pendiente. El propietario au
 - Reserva registrada antes de redactar el contrato: docs/HANDOFF.md, docs/ROADMAP.md, docs/specs/LF-036.md, docs/channels/WHATSAPP-PILOT-CONTRACT.md.
 - Objetivo: proponer conexión empresarial oficial, bandeja de texto y envío humano, enlace con prospectos y pago del consumo directamente por el cliente; campañas permanecen en Meta Ads/TikTok Ads.
 - Estado inicial: contrato y revisión pendientes. La implementación requiere revisión independiente del contrato y autorización posterior; PRODUCT/PRD/DECISIONS actuales no se sustituyen por esta propuesta. BACKLOG intacto con execution_enabled=false.
+- Entrega documental: contrato v1.0 propuesto en docs/channels/WHATSAPP-PILOT-CONTRACT.md; cuatro rutas, foundation=false, verified_releases:[LF-035], 230/230 coordinación y tres enlaces internos verificados. Sin pruebas de WhatsApp ni código operativo. CI del candidato se informa en el PR; revisión de Claude y autorización posterior pendientes. No fusionar automáticamente.
