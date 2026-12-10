@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { Banner } from "@/components/ui/banner";
+import { Avatar } from "@/components/ui/avatar";
 import { Dialog } from "@/components/ui/dialog";
 import { classifyAttempt } from "./admin-attempt";
 import { InvitationsSection } from "@/modules/invitations/invitations-section";
@@ -15,6 +16,7 @@ async function read<T>(path: string): Promise<T> {
   if (!response.ok) throw Error(response.status === 403 ? "No tienes permiso para administrar esta organización." : response.status === 404 ? "Ya no tienes acceso a esta organización." : "No pudimos cargar los datos. Recarga para continuar.");
   return response.json();
 }
+const ROLE_LABEL: Record<string, string> = { owner: "Propietario", admin: "Administrador", sales: "Ventas" };
 export function AdministrationClient({ organizationId }: { organizationId: string }) {
   const router = useRouter();
   const root = `/api/organizations/${organizationId}`, generation = useRef(0), sending = useRef(false), trigger = useRef<HTMLElement | null>(null);
@@ -57,40 +59,39 @@ export function AdministrationClient({ organizationId }: { organizationId: strin
   const disabled = loading || !!error || mode !== "idle";
   const prepare = (path: string, body: Record<string, unknown>, label: string, method = "PATCH") => { trigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setConfirmation({ path: root + path, method, body: { ...body, requestId: crypto.randomUUID() }, label }); };
   const closeConfirmation = () => { setConfirmation(undefined); requestAnimationFrame(() => trigger.current?.focus()); };
-  return <div className="space-y-8"><p className="text-sm text-[var(--text-secondary)]">Los intentos sin confirmar se conservan solo mientras esta pantalla permanezca abierta. Antes de cerrar o recargar el navegador, comprueba el equipo y la auditoría.</p>
-    <div id="administration-status" tabIndex={-1} className="space-y-3 outline-none">
+  return <div className="space-y-6"><p className="text-sm text-[var(--text-secondary)]">Los intentos sin confirmar se conservan solo mientras esta pantalla permanezca abierta. Antes de cerrar o recargar el navegador, comprueba el equipo y la auditoría.</p>
+    <div id="administration-status" tabIndex={-1} className="flex flex-col items-start gap-3 outline-none">
       {error && <Banner tone="danger" title={error}>Los datos anteriores pueden estar desactualizados. Las acciones quedan bloqueadas hasta recargar.</Banner>}
       {notice && <Banner tone={mode === "uncertain" ? "warning" : "success"} title={notice} />}
       {mode === "sending" && <p role="status">Confirmando cambio…</p>}
       {mode === "uncertain" && pending && <Button onClick={() => void execute(pending, true)}>Reintentar el mismo intento</Button>}
-      <Button disabled={loading || mode === "sending"} onClick={() => void load()}>Recargar datos</Button>
-      {loading && <p role="status">Cargando administración…</p>}
+      <Button size="sm" disabled={loading || mode === "sending"} onClick={() => void load()}>Recargar datos</Button>
+      {loading && <p role="status" className="text-sm text-[var(--text-secondary)]">Cargando administración…</p>}
     </div>
     {info && <>
-      <section aria-labelledby="profile-title" className="space-y-4 rounded-xl border border-[var(--border)] p-5">
-        <h2 id="profile-title" className="text-lg font-semibold">Perfil de la organización</h2>
+      <section aria-labelledby="profile-title" className="space-y-4 rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
+        <h2 id="profile-title" className="text-[1.25rem] font-semibold">Perfil de la organización</h2>
         <p className="break-words text-sm">Identificador: {info.organization.slug} · Versión {info.organization.version}</p>
         <form className="max-w-xl space-y-4" onSubmit={event => { event.preventDefault(); prepare("/administration", { name, timezone, version: info.organization.version }, "Perfil actualizado"); }}>
-          <label className="block">Nombre<Input required minLength={2} maxLength={100} value={name} onChange={e => setName(e.target.value)} disabled={disabled} /></label>
-          <label className="block">Zona horaria<Input required maxLength={80} value={timezone} onChange={e => setTimezone(e.target.value)} disabled={disabled} /></label>
+          <label className="block space-y-1 text-[0.8125rem] font-medium text-[var(--text-secondary)]">Nombre<Input required minLength={2} maxLength={100} value={name} onChange={e => setName(e.target.value)} disabled={disabled} /></label>
+          <label className="block space-y-1 text-[0.8125rem] font-medium text-[var(--text-secondary)]">Zona horaria<Input required maxLength={80} value={timezone} onChange={e => setTimezone(e.target.value)} disabled={disabled} /></label>
           <Button type="submit" disabled={disabled}>Guardar perfil</Button>
         </form>
       </section>
-      <section aria-labelledby="members-title" className="space-y-4">
-        <h2 id="members-title" className="text-lg font-semibold">Miembros del equipo</h2>
-        <p className="text-sm text-[var(--text-secondary)]">Gestiona miembros existentes. Las invitaciones y el alta de nuevos miembros quedan pendientes.</p>
+      <section aria-labelledby="members-title" className="space-y-4 rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
+        <h2 id="members-title" className="text-[1.25rem] font-semibold">Miembros del equipo</h2>
+        <p className="text-sm text-[var(--text-secondary)]">Cambia roles, revoca o restaura accesos. Para sumar personas usa Invitaciones.</p>
         <ul className="grid gap-4 lg:grid-cols-2">{members?.items.map(member => {
           const self = member.id === info.actorMembershipId, owner = info.organization.role === "owner", editable = !self && (owner || member.role !== "owner");
-          return <li key={member.id} className="min-w-0 space-y-3 rounded-xl border border-[var(--border)] p-5" aria-label={`Miembro ${member.name}`}>
-            <h3 className="font-semibold break-words">{member.name}{self ? " (tú)" : ""}</h3><p className="break-all text-sm">{member.email}</p>
-            <p>{member.role} · {member.revokedAt ? "Acceso revocado" : "Activo"} · Versión {member.version}</p>
-            {editable && <div className="flex flex-wrap gap-2">
+          return <li key={member.id} className="min-w-0 space-y-3 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface-raised)] p-4" aria-label={`Miembro ${member.name}`}>
+            <div className="flex items-center gap-3"><Avatar name={member.name} /><h3 className="font-semibold break-words">{member.name}{self ? " (tú)" : ""}</h3></div><p className="break-all text-sm text-[var(--text-secondary)]">{member.email}</p>
+            <p className="text-sm">{ROLE_LABEL[member.role]} · {member.revokedAt ? "Acceso revocado" : "Activo"} · Versión {member.version}</p>
+            {editable && <div className="space-y-3">
               {!member.revokedAt && <form className="flex min-w-0 flex-wrap gap-2" onSubmit={event => { event.preventDefault(); const role = new FormData(event.currentTarget).get("role"); prepare(`/members/${member.id}`, { action: "set-role", role, version: member.version }, `Cambiar rol de ${member.name}`); }}>
-                <Select key={`${member.id}:${member.version}`} name="role" aria-label={`Rol de ${member.name}`} defaultValue={member.role} disabled={disabled} className="!w-auto"><option value="sales">sales</option><option value="admin">admin</option>{owner && <option value="owner">owner</option>}</Select>
+                <Select key={`${member.id}:${member.version}`} name="role" aria-label={`Rol de ${member.name}`} defaultValue={member.role} disabled={disabled} className="!w-auto"><option value="sales">Ventas</option><option value="admin">Administrador</option>{owner && <option value="owner">Propietario</option>}</Select>
                 <Button type="submit" disabled={disabled}>Cambiar rol</Button>
               </form>}
-              <Button disabled={disabled} variant={member.revokedAt ? "secondary" : "danger"} onClick={() => prepare(`/members/${member.id}`, { action: member.revokedAt ? "restore" : "revoke", version: member.version }, `${member.revokedAt ? "Restaurar" : "Revocar"} acceso de ${member.name}`)}>{member.revokedAt ? "Restaurar acceso" : "Revocar acceso"}</Button>
-              {owner && !member.revokedAt && <Button disabled={disabled} onClick={() => prepare("/ownership", { actorVersion: info.actorVersion, targetMembershipId: member.id, targetVersion: member.version }, `Transferir propiedad a ${member.name}`, "POST")}>Transferir propiedad</Button>}
+              <div className="flex flex-wrap justify-between gap-2 border-t border-[var(--border)] pt-3">{owner && !member.revokedAt && <Button disabled={disabled} onClick={() => prepare("/ownership", { actorVersion: info.actorVersion, targetMembershipId: member.id, targetVersion: member.version }, `Transferir propiedad a ${member.name}`, "POST")}>Transferir propiedad</Button>}<Button disabled={disabled} variant={member.revokedAt ? "secondary" : "danger"} onClick={() => prepare(`/members/${member.id}`, { action: member.revokedAt ? "restore" : "revoke", version: member.version }, `${member.revokedAt ? "Restaurar" : "Revocar"} acceso de ${member.name}`)}>{member.revokedAt ? "Restaurar acceso" : "Revocar acceso"}</Button></div>
             </div>}
           </li>;
         })}</ul>
@@ -99,8 +100,8 @@ export function AdministrationClient({ organizationId }: { organizationId: strin
       <InvitationsSection failed={invitationsFailed} items={invitations?.items ?? []} nextCursor={invitations?.nextCursor ?? null} disabled={disabled} busy={loading || mode === "sending"} draftKey={inviteDraft}
         onInvite={(email, role) => prepare("/invitations", { email, role }, `Invitar a ${email.trim().toLowerCase()}`, "POST")}
         onRevoke={item => prepare(`/invitations/${item.id}`, { action: "revoke", version: item.version }, `Revocar la invitación de ${item.email}`)} onMore={() => void more("invitations")} />
-      <section aria-labelledby="audit-title" className="space-y-4"><h2 id="audit-title" className="text-lg font-semibold">Auditoría de la organización</h2>
-        <ul className="space-y-3">{audit?.items.map(row => <li key={row.id} className="break-words rounded-xl border border-[var(--border)] p-4"><p>{({ "organization.created": "Organización creada", "organization.profile_updated": "Perfil actualizado", "membership.role_updated": "Rol de miembro actualizado", "membership.revoked": "Acceso de miembro revocado", "membership.restored": "Acceso de miembro restaurado", "ownership.transferred": "Propiedad transferida", "invitation.created": "Invitación enviada", "invitation.revoked": "Invitación revocada", "invitation.accepted": "Invitación aceptada" } as Record<string, string>)[row.action] ?? "Actividad registrada"}</p><p className="text-sm">{row.actorName ?? "Miembro"} · {new Date(row.createdAt).toLocaleString("es", { timeZone: info.organization.timezone })}</p></li>)}</ul>
+      <section aria-labelledby="audit-title" className="space-y-4 rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6"><h2 id="audit-title" className="text-[1.25rem] font-semibold">Auditoría de la organización</h2>
+        <ul className="space-y-3">{audit?.items.map(row => <li key={row.id} className="break-words rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface-raised)] p-4 text-sm"><p>{({ "organization.created": "Organización creada", "organization.profile_updated": "Perfil actualizado", "membership.role_updated": "Rol de miembro actualizado", "membership.revoked": "Acceso de miembro revocado", "membership.restored": "Acceso de miembro restaurado", "ownership.transferred": "Propiedad transferida", "invitation.created": "Invitación enviada", "invitation.revoked": "Invitación revocada", "invitation.accepted": "Invitación aceptada" } as Record<string, string>)[row.action] ?? "Actividad registrada"}</p><p className="text-sm">{row.actorName ?? "Miembro"} · {new Date(row.createdAt).toLocaleString("es", { timeZone: info.organization.timezone })}</p></li>)}</ul>
         {audit?.nextCursor && <Button disabled={loading || mode === "sending"} onClick={() => void more("audit")}>Cargar más auditoría</Button>}
       </section>
     </>}

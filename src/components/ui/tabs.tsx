@@ -9,7 +9,11 @@ export interface TabItem {
 }
 
 /** Patrón ARIA Tabs (WAI-ARIA Authoring Practices): flechas izquierda/derecha mueven el foco y la selección entre pestañas. */
-export function Tabs({ items, initialId }: { items: TabItem[]; initialId?: string }) {
+/**
+ * `keepMounted` keeps every panel rendered and only hides the inactive ones (`hidden`), so drafts, focus targets and in-flight work inside a
+ * panel survive switching tabs; by default inactive panels are not rendered, as in the /design preview.
+ */
+export function Tabs({ items, initialId, label = "Secciones", keepMounted = false }: { items: TabItem[]; initialId?: string; label?: string; keepMounted?: boolean }) {
   const baseId = useId();
   const [activeId, setActiveId] = useState(initialId ?? items[0]?.id);
   const activeIndex = Math.max(0, items.findIndex((item) => item.id === activeId));
@@ -27,7 +31,7 @@ export function Tabs({ items, initialId }: { items: TabItem[]; initialId?: strin
 
   return (
     <div>
-      <div role="tablist" aria-label="Secciones" className="flex gap-1 border-b border-[var(--border)]">
+      <div role="tablist" aria-label={label} className="flex gap-1 overflow-x-auto border-b border-[var(--border)]">
         {items.map((item) => {
           const selected = item.id === activeId;
           return (
@@ -42,7 +46,7 @@ export function Tabs({ items, initialId }: { items: TabItem[]; initialId?: strin
               onClick={() => setActiveId(item.id)}
               onKeyDown={handleKeyDown}
               className={[
-                "min-h-10 rounded-t-[var(--radius-sm)] px-4 text-[0.8125rem] font-medium transition",
+                "min-h-11 shrink-0 rounded-t-[var(--radius-sm)] px-4 text-[0.875rem] font-medium transition",
                 "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]",
                 selected
                   ? "border-b-2 border-[var(--accent)] text-[var(--text-primary)]"
@@ -64,7 +68,7 @@ export function Tabs({ items, initialId }: { items: TabItem[]; initialId?: strin
           tabIndex={0}
           className="pt-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
         >
-          {item.id === activeId ? item.content : null}
+          {keepMounted || item.id === activeId ? item.content : null}
         </div>
       ))}
     </div>
