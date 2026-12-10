@@ -1,164 +1,205 @@
-# LeadFlow — propuesta de canales: primer piloto WhatsApp
+# LeadFlow — propuesta de WhatsApp y laboratorio offline
 
-Fecha: 2026-12-10, America/Lima. Versión 1.0 propuesta para revisión.
+Versión 1.1 propuesta. LF-036, ChatGPT; fecha de consulta 2026-12-10 (America/Lima). Sustituye v1.0, no los requisitos aprobados del producto.
 
-## Estado y autorización
+## 1. Autoridad y condiciones de entrada
 
-Versión 1.0 propuesta, LF-036. Responsable ChatGPT; revisión independiente Claude pendiente. Esta entrega solo documenta el piloto. No existe implementación ni autorización de conexión, envío, aceptación de términos, contratación, facturación, gasto o producción. Presupuesto actual: USD 0 / S/ 0.
+Base ed96774d0408b21b4358d5fae36c9c4be1eeaac1, merge real de PR #32. Reserva y spec anteriores al contrato; cuatro rutas en la [spec LF-036](../specs/LF-036.md). Claude revisó 2663e72b; esta corrección requiere otra revisión. Presupuesto de esta tarea USD 0 / S/ 0. Sin código, migraciones, secretos, servicios, mensajes, pagos, despliegue ni merge autorizados. La instalación local no se modifica. IA y AUTOPILOT no envían; BACKLOG sigue intacto con execution_enabled=false.
 
-Base: merge de PR #32, ed96774d0408b21b4358d5fae36c9c4be1eeaac1. LF-035 quedó integrado con head 915b37cdf2ec4e6e420a345acbcd48fb3059b56b; sus padres y árbol se comprobaron con Git. Su reserva se reconcilia en HANDOFF sin cambiar de responsable histórico. LF-036 reserva solo cuatro documentos, según su [especificación](../specs/LF-036.md).
+Tres puertas distintas:
 
-AGENTS.md exige propuesta versionada, revisión independiente y aprobación antes de implementar cambios de esquema, permisos y contratos API. PRODUCT.md excluye actualmente conectores de envío; DECISIONS.md D-008 difiere monetización. Esta propuesta presenta una ampliación futura explícita de producto; todavía no cambia esos documentos ni abre facturación. Las rutas y entidades de este documento son candidatas: requieren contrato implementable revisado antes de cualquier migración o endpoint.
+1. Integrar esta propuesta requiere autorización de merge y solo integra documentación.
+2. Implementar C requiere revisión independiente de v1.1, aprobación expresa de contratos/esquema/permisos y de las enmiendas compartidas siguientes, reserva LF-037 y autorización de migraciones en laboratorio descartable. No se presumen dependencias nuevas.
+3. Conectar un piloto real requiere otra propuesta y autorización de activos, proveedor, custodia, privacidad, operación, destinatarios, cuotas y presupuesto. C y su merge no abren esta puerta.
 
-## Resultado comercial buscado
+## 2. Enmiendas propuestas, todavía no aprobadas
 
-Una empresa inicia sesión en LeadFlow, el propietario conecta su WhatsApp empresarial mediante autorización oficial y su equipo recibe y responde consultas dentro del CRM. Cada empresa conserva sus activos y paga su consumo de WhatsApp directamente a Meta. LeadFlow no crea ni modifica campañas publicitarias.
+PRODUCT/PRD/DECISIONS siguen vigentes y fuera de esta reserva. El siguiente trabajo documental debe cubrir sus rutas y registrar fecha, propietario y candidato aprobado antes de escribir código.
 
-Recorrido futuro del piloto: consulta entrante → conversación → vinculación o creación confirmada de prospecto → respuesta escrita y enviada por una persona → seguimiento → avance de etapa → indicadores existentes.
+| Documento/decisión | Concreción propuesta | Puerta |
+|---|---|---|
+| PRODUCT, exclusión de conectores | Ampliación WhatsApp oficial: recepción y respuesta de texto exclusivamente humana; primero simulación offline. Sin campañas, scraping, masivos ni automatización de IA. | Antes de C |
+| PRD nuevo R11 | Canal aislado por organización; identidad con teléfono opcional; recepción firmada/durable; bandeja paginada; envío humano idempotente local; estados e incertidumbre conforme a v1.1. C simula transporte y no conecta Meta. | Antes de C |
+| R10 / D-002 | Solo owner configura canal; owner/admin/sales leen y responden con membresía vigente. Datos compartidos dentro tenant, sin ACL por vendedor ni poder implícito sobre Meta. | Antes de C |
+| R09 / recorrido 3 | Conservar «No existe ruta de envío automático»: generar/copiar IA nunca envía. Nuevo recorrido 5 con previsualización y confirmación humana; etiqueta «Simulación: no enviado a WhatsApp» en C. | Antes de C |
+| D-009 nueva, propuesta no registrada | Canal oficial como ampliación; activos y consumo del titular sin crédito LeadFlow; C usa simulated sin red; modo real separado. | Antes de C |
+| D-004 | Proponer 20 intentos/canal/día UTC, un intento en vuelo por canal y seis segundos por contacto/canal. No es presupuesto ni franquicia de Meta. | Antes de C |
+| D-005 | Receptor sincrónico en una transacción PostgreSQL por sobre; sin worker ni broker. Medir fixture límite antes de promover. | Antes de C |
+| D-006 | C solo sintéticos, eliminar laboratorio al cerrar, sin backups de contenido ni texto en logs. Retención real, jurisdicción, base legal y purga monitorizada pendientes. | Laboratorio antes de C; resto antes de datos reales |
+| D-008 | Sin cobros, pasarela ni renovación automática LeadFlow; suscripción futura independiente de factura Meta. | Antes de C, sin abrir facturación |
 
-## Límites del primer incremento
+No cambiar approved_decisions ni desbloquear AUTOPILOT por estas propuestas. Una decisión pendiente no pasa a aprobada por aparecer en una tabla.
 
-- WhatsApp Cloud API oficial; conexión empresarial y texto uno a uno.
-- Una organización piloto del propietario y un número empresarial, seleccionados posteriormente. Cero cuentas reales utilizadas ahora.
-- Botón de conexión oficial, estado y desconexión; bandeja y ficha vinculada.
-- Recepción de texto, lectura paginada y respuesta manual dentro de la ventana permitida por Meta.
-- Identificador de mensaje y estados verificables; errores, permisos, caducidad, revocación y respuesta perdida visibles.
-- Pruebas offline y laboratorio con transporte local antes de cualquier prueba externa.
+## 3. Piloto completo e incremento C
 
-Fuera: campañas, presupuestos publicitarios, anuncios, audiencias, envíos masivos, plantillas de marketing, mensajes programados, IA que envía, llamadas, grupos, medios/descargas, WhatsApp personal, automatización de WhatsApp Web, Messenger, Instagram, TikTok, cobros recurrentes, billetera o pasarela. La coexistencia con WhatsApp Business móvil se evalúa aparte; no prometer importación del historial previo ni conservación automática de todas las funciones.
+Objetivo futuro: consulta → conversación → vínculo/alta confirmados de prospecto → respuesta humana → seguimiento/pipeline. Cada empresa conserva sus activos y paga su consumo a Meta. LeadFlow no crea campañas.
 
-El asistente actual sigue independiente: generar/copy de borrador no debe invocar un envío. No habilitar Gemini ni AUTOPILOT. BACKLOG sigue byte-idéntico con `execution_enabled=false`.
+**C (LF-037 propuesto):** esquema solo de laboratorio para contactos/alias BSUID, conversaciones, mensajes, recepción/estados e intentos; receptor firmado con clave sintética; bandeja y conversación de lectura; envío humano a transporte local simulated. Fixtures de dos organizaciones y roles reales; reproducir accepted/sent/delivered/read/failed, respuesta perdida y 131047/131056. C no crea ni vincula prospectos desde la bandeja: cualquier vínculo de fixture es explícito, sin endpoint de escritura.
 
-## Experiencia propuesta
+El arnés configura canales sintéticos, no un botón que aparente conectar Meta. Las cuatro rutas de §8 se habilitan solo en laboratorio explícito en loopback; fuera de él responden 404 y no cargan claves/adaptadores. No se habilita desde navegador ni existe fallback a proveedor real. No migrar ni sembrar bases existentes.
 
-1. Configuración → Canales, en la organización seleccionada: cuenta, rol, proveedor, número enmascarado, conexión y responsable.
-2. El propietario abre el flujo oficial de Meta. La identificación y el código de verificación se completan en Meta; LeadFlow no pide la contraseña social. Una solicitud de conexión está ligada a usuario, organización, sesión, nonce y vencimiento de un solo uso.
-3. El servidor verifica el resultado y los activos concedidos antes de fijar la asociación. Si no puede comprobarlo, no muestra «Conectado».
-4. Una sección de pagos explica «Consumo de WhatsApp facturado por Meta a tu empresa» y enlaza al administrador oficial. No captura tarjetas ni acepta cargos en nombre del cliente.
-5. Bandeja con organización siempre visible, lista de conversaciones, filtro y paginación; panel de conversación y ficha del prospecto. Carga, error y vacío diferenciados. Sin confundir «recibido», «aceptado por el proveedor», «entregado» y «leído».
-6. Contacto sin prospecto: ofrecer vincular uno existente o crear con confirmación. Coincidir solo en el nombre nunca fusiona ni identifica. Datos opcionales ausentes no se inventan.
-7. El envío muestra destinatario, canal y texto antes de pulsar Enviar. La acción es humana; si la ventana está cerrada se bloquea en servidor y se explica. No convertir una respuesta libre en plantilla silenciosamente.
-8. La desconexión detiene nuevos envíos localmente y explica qué permisos externos siguen pendientes de revocar. No declara revocación remota sin confirmación.
+**Fuera de C:** alta/desconexión oficial, tokens/activos reales, desafío GET de Meta, URL pública, vínculos comerciales nuevos, plantillas, coexistencia, medios, descargas, historial anterior, llamadas, grupos, mensajes programados, campañas, otros canales, pagos e IA que envía. Requieren otros contratos/PR.
 
-## Permisos propuestos para revisión
+Piloto real recomendado, pendiente de decisión: negocio propio como Direct Developer, un número, texto y sin coexistencia. No demuestra onboarding de terceros ni su pago directo. [Meta App Review](https://developers.facebook.com/documentation/business-messaging/whatsapp/solution-providers/app-review) distingue la excepción Direct Developer de Advanced access/revisión para servir a otras empresas; Tech Provider se evalúa aparte.
 
-| Acción | Propietario | Administrador | Vendedor |
-|---|---|---|---|
-| Conectar, sustituir número, desconectar | Sí | No inicialmente | No |
-| Configuración financiera externa | Solo por el titular autorizado en Meta | No desde LeadFlow | No |
-| Leer y responder dentro de la organización | Sí | Sí | Sí, como gestión comercial actual |
-| Consultar metadatos operativos | Sí | Sí, sin secretos | Estado necesario para trabajar |
-| Ver credenciales o tokens | Nunca en interfaz | Nunca | Nunca |
+Owner LeadFlow no equivale a administrador Meta: meta_authorization_required si falta control externo. Servidor debe verificar negocio concedente, cuenta y número antes de activar. [Versiones oficiales](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/versions/) publican v5 además de v4; v2/v3 retiradas. La futura propuesta de alta seleccionará y probará versión explícita, sin afirmar que solo queda v4.
 
-Esta matriz conserva el acceso comercial compartido vigente dentro de cada organización. No introduce aislamiento por vendedor sin especificarlo y revisarlo. Toda petición revalida sesión, membresía, rol, estado de canal y organización; ocultar botones no autoriza ni deniega por sí solo.
+## 4. Identidad, esquema y permisos propuestos
 
-## Modelo de datos candidato, no migración
+Todas las relaciones comerciales contienen organization_id, RLS y FKs compuestas; runtime no es provisionador ni puede inventar asociaciones externas. Número externo asociado a un solo canal/organización/portafolio; el arnés crea esa asociación. Resolver organización desde ese registro, no desde el webhook. Para account_update, resolver por cuenta/portafolio verificados aunque no exista phone_number_id.
 
-Entidades candidatas: `channel_connections`, `channel_onboarding_attempts`, `channel_contacts`, `conversations`, `messages`, `message_status_events`, `inbound_events`, `outbound_attempts` y auditoría mínima. Reutilizar componentes transaccionales existentes solo cuando sus contratos encajen; no reutilizar contabilidad simulada de AUTOPILOT como garantía operacional.
+Contacto canónico UUID; alias único (organization_id,business_portfolio_id,bsuid). Una conversación por canal/contacto. wa_id, teléfono y parent_user_id opcionales, nunca claves de persona ni autorización. No unir teléfono con E.164 de un prospecto automáticamente, ni fusionar por nombre.
 
-- Toda relación comercial contiene `organization_id`, RLS y claves foráneas compuestas donde corresponda. Rol runtime sin privilegios de provisionador.
-- Asociación única del identificador de canal/número externo a una organización en este primer piloto. Rechazar compartirlo entre organizaciones hasta definirlo expresamente.
-- Resolver la organización desde una asociación externa verificada en servidor, nunca desde un `organization_id` recibido del webhook o navegador.
-- Identidad de interlocutor por identificador externo con su ámbito de canal/empresa. No exigir teléfono: Meta documenta usuarios con BSUID cuyo número puede omitirse. El cambio de identidad o cuenta requiere política explícita, no fusión por nombre.
-- No modificar ni eliminar interacciones aportadas manualmente. Una conversación externa vinculada conserva su procedencia y los identificadores de origen.
-- Tokens cifrados del lado servidor mediante mecanismo de custodia aún no seleccionado, separado de las tablas comerciales y fuera de logs. No guardar secretos operativos en este borrador ni elegir claves maestras aquí.
-- Definir por separado retención de mensajes, datos de recepción y auditoría. No aplicar automáticamente las 24 horas del staging de importaciones a conversaciones comerciales.
+[BSUID oficial](https://developers.facebook.com/documentation/business-messaging/whatsapp/business-scoped-user-ids/) tiene ámbito portafolio–usuario y puede regenerarse al cambiar teléfono. user_changed_number/user_changed_user_id con previous_user_id enlazan alias viejo/nuevo al mismo contacto solo dentro del ámbito verificado. Si falta el previo, el nuevo apunta a otro contacto o hay contradicción: conservar evento, identity_conflict y bloquear respuesta; ninguna fusión de prospectos. parent_user_id no autoriza uniones entre portafolios. Sin BSUID utilizable: identidad pendiente, visible sin envío en C.
 
-## Contratos HTTP candidatos
+Intento fija canal, portafolio, contacto y BSUID; cambiar alias invalida una admisión aún no iniciada. Futuro adaptador BSUID usa recipient y omite to: [Meta texto](https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/text-messages) documenta que to prevalece si se envían ambos. C inspecciona payload local, no lo transmite.
 
-Rutas ilustrativas, pendientes de contrato versionado completo; ninguna instalada:
+Entidades propuestas: channel_connections (estado/epoch), channel_contacts, contact_aliases, conversations, messages, inbound_envelopes, message_status_events, outbound_attempts, usage_buckets y auditoría de metadatos. LF-037 presentará esquema SQL, permisos y migración aditiva antes de código; no fijar aquí un número de migración ni instalar tablas.
 
-- `GET /api/organizations/:org/channels`: metadatos, capacidades y estado; sin secretos.
-- `POST /api/organizations/:org/channels/whatsapp/onboarding`: crea intento acotado de conexión para propietario, sin conceder autorización por el navegador.
-- `POST /api/organizations/:org/channels/whatsapp/complete`: consume código/nonce de un solo uso y valida activos desde servidor.
-- `POST /api/organizations/:org/channels/:channel/disconnect`: bloqueo local durable y resultado remoto distinguido, con idempotencia.
-- `GET /api/organizations/:org/conversations`: cursor estable y límites.
-- `GET /api/organizations/:org/conversations/:conversation/messages`: lectura aislada y paginada.
-- `POST /api/organizations/:org/conversations/:conversation/messages`: envío manual; clave idempotente y hash del destinatario, conexión, texto y versión de contrato.
-- Endpoint público de verificación/recepción de Meta: contrato separado del API autenticado; firma sobre bytes originales, límites de tamaño y asociación de canal verificada. El desafío de alta por sí solo no autentica las notificaciones.
+Unicidad de mensaje (channel_id,wamid), intento (organization_id,actor_id,idempotency_key) y vínculo intento/wamid dentro del canal. Auditoría sin texto, teléfonos, tokens ni payload crudo. event_timestamp separado de received_at. origin: simulated, provider_inbound, business_app_echo; último solo reconocido como unsupported en C, sin aparentar sincronización.
 
-Errores propuestos: `CHANNEL_NOT_READY`, `RECONNECT_REQUIRED`, `MESSAGING_WINDOW_CLOSED`, `LOCAL_QUOTA_EXCEEDED`, `SEND_REJECTED`, `SEND_RESULT_UNKNOWN`, `IDEMPOTENCY_CONFLICT`. IDs ajenos no revelan existencia. Respuestas sin tokens, contenido sensible ni errores crudos del proveedor.
+## 5. Recepción completa, firmada y atómica
 
-## Recepción y estados de entrega
+POST /api/channels/whatsapp/webhook, sin sesión. X-Hub-Signature-256 = sha256=<64 hex>, HMAC-SHA256 sobre bytes originales, comparación constante, clave sintética de laboratorio; nunca cookies como firma. [Endpoint oficial](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/create-webhook-endpoint/) describe firma/lotes; [resumen oficial](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/overview/) documenta 3 MB, duplicados/desorden y reintentos no-200 hasta siete días.
 
-1. Verificar firma sobre cuerpo original, tamaño, estructura y canal antes de procesar. Se necesitan pruebas de firmas incorrectas, JSON mal formado y canal ajeno.
-2. Registrar el evento recibido de forma durable antes del acuse de aceptación. Si no puede persistirse, responder fallo recuperable; no confirmar y perder el evento silenciosamente.
-3. Deduplicar con identificadores y tipos de evento; permitir distintos estados para el mismo mensaje. El reintento no crea conversaciones, mensajes ni prospectos duplicados.
-4. Diseñar procesamiento recuperable con la base existente; cola durable/worker y forma de ejecución siguen pendientes de decisión operativa. No crear infraestructura ni workflows de ejecución en esta etapa.
-5. Conservar evidencia suficiente para eventos repetidos, atrasados y reordenados. No sustituir `read` por `sent` ante un evento antiguo ni inventar entrega porque el HTTP de envío respondió bien.
-6. Tipos de mensaje fuera del piloto se muestran como no compatibles y no se descargan automáticamente. No fingir que no llegaron.
+Límites propios de C: 3 000 000 bytes durante lectura incluso sin Content-Length, application/json y UTF-8 estricto; profundidad máxima 32 y hasta 1 000 actualizaciones normalizadas entre todos los entry/changes/messages/statuses. Sin truncar para aceptar. Estructura validada antes de efectos; campos externos adicionales no conceden autoridad. Nada se ejecuta o descarga desde payload.
 
-## Envío y resultados inciertos
+1. Recorrer todos los entry/changes. Firma válida no demuestra pertenencia de número.
+2. Una transacción por sobre completo, incluidos efectos de organizaciones resueltas internamente. Función receptora confiable acotada, sin lectura global para runtime. Sin llamadas externas dentro. Fallo al final → rollback total y 503; no 200 parcial.
+3. Deduplicar sobre por digest, mensaje por (channel_id,wamid) y proyección de estado por (channel_id,wamid,status). Conservar variantes de evidencia del mismo estado con timestamp/digest distintos sin duplicar proyección. Repetición confirmada da 200 sin repetir efectos. Sobre sintético y eventos se conservan en laboratorio, nunca en logs.
+4. Cuenta/número desconocidos con firma válida: 200 tras registrar solo digest, tipo, fecha y contador, sin teléfonos, nombres ni contenido. C limita cuarentena a 1 000 digests; al llenarse incrementa contador agregado en la misma transacción. Si registrar eso falla: 503. No crear canal/contacto/prospecto.
+5. Tipo no admitido: evidencia y marcador unsupported, sin descargas. Identidad contradictoria: cuarentena dentro de organización, sin unión automática. Producción necesitará política propia de retención.
 
-Estados candidatos: `queued → attempting → provider_accepted → delivered → read`, o rechazo confirmado; un resultado de transporte incierto es `unknown`.
+200 JSON {status:true,requestId} solo después del commit. Errores: 400 MALFORMED_WEBHOOK (JSON/UTF-8/estructura), 401 INVALID_SIGNATURE, 413 BODY_TOO_LARGE (bytes/profundidad/número), 415 UNSUPPORTED_MEDIA_TYPE, 503 WEBHOOK_PERSISTENCE_FAILED; sobre común §8 sin eco de entrada. No inventar timeout contractual Meta; medir latencia. Procesamiento sincrónico C no supone infraestructura real validada.
 
-La acción humana se guarda con identidad, destinatario, conexión, hash y clave antes del envío. Misma clave y mismo contenido devuelve el intento existente; misma clave con contenido distinto responde conflicto. Un registro durable impide que dos trabajadores autoricen el mismo intento. Antes del envío revalidar permisos, conexión y ventana; documentar el comportamiento si la revocación compite con el inicio.
+## 6. Despacho, entrega e incertidumbre
 
-Si se pierde la respuesta después de que pudo salir la petición, NO reenviar automáticamente. No prometer exactly-once al proveedor ni restaurar cuotas sin evidencia. Conservar reserva y evidencia, buscar estados correlacionables y permitir reconciliación explícita. Si el proveedor no ofrece correlación suficiente, la interfaz mantiene el estado incierto; no inventa un estado final.
+dispatch_state: prepared | attempting | accepted | rejected | unknown. delivery_state: none | sent | delivered | read | failed. accepted nunca significa entregado. [Webhook oficial de estados](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages/status) distingue sent/delivered/read/failed y biz_opaque_callback_data; failed puede llegar después de aceptación.
 
-Un fallo confirmado antes de cualquier envío permite devolver la reserva solo si la base confirma esa devolución. Un acuse de Meta solo demuestra aceptación; la entrega requiere evidencia posterior.
-
-## Consumo, costes y renovaciones
-
-- Propuesta: cliente titular de sus activos y medio de pago en Meta; LeadFlow no comparte línea de crédito ni adelanta su saldo.
-- Los costes de operar LeadFlow siguen a cargo del proveedor de LeadFlow y se cubrirán con su modelo comercial futuro.
-- No hay precio ni pasarela aprobados. Suscripción de LeadFlow, consumo de WhatsApp y presupuesto publicitario son tres conceptos separados. D-008 necesita una decisión nueva antes de implementar cobros.
-- No codificar tarifas en frontend. Las cifras estimadas se identifican como estimaciones con fecha/mercado/categoría; la factura de Meta no se sustituye por un contador local.
-- Una cuota local limita uso en LeadFlow, pero no garantiza el gasto total de la cuenta externa, que podría utilizar otros canales o herramientas.
-- Para el primer envío real deben aprobarse cantidad máxima, destinatarios de prueba, horario y presupuesto. Hoy el presupuesto autorizado para esta preparación es cero y no se hacen envíos.
-- Renovación del plan y autorización del canal son independientes. Mostrar reconexión requerida por revocación/caducidad; pagar no reautoriza activos. No suspender o borrar datos por una política comercial todavía inexistente.
-
-## Matriz mínima de aceptación futura
-
-| Prueba | Evidencia requerida |
+| Evidencia | Proyección |
 |---|---|
-| Propietario conecta; admin/sales intentan conectar | Denegación real en servidor; cero credenciales ni permisos nuevos |
-| Intento de alta reproducido o cambiado de organización | Nonce consumido una vez; no asociación cruzada |
-| Canal externo ya asociado a otra organización | Rechazo sin revelar datos ajenos |
-| Firma inválida y canal desconocido | Cero datos comerciales persistidos |
-| Evento duplicado y diez entregas concurrentes | Un mensaje y un contacto por identidad externa |
-| Eventos de estado reordenados | Historia conservada y estado mostrado no regresivo |
-| Contacto sin teléfono y con BSUID | Recepción válida sin inventar teléfono ni fusionar por nombre |
-| Envío concurrente con la misma clave | Un intento autorizado, resultado reutilizable |
-| Respuesta perdida tras envío y reinicio | Estado incierto; ningún reenvío automático |
-| Permiso revocado, desconexión y ventana vencida | Sin nuevos envíos tras el punto de corte definido; estado claro |
-| Organizaciones A/B | Sin lectura, asociación o envío cruzado |
-| Base no disponible al recibir | Sin acuse falso de persistencia |
-| Texto hostil y campos grandes | XSS neutralizado, límites y logs sin contenido sensible |
-| Lecturas antiguas, cambio de organización y doble clic | Sin sobrescritura ni destinatario incorrecto |
-| Escritorio, móvil y teclado | Cuenta/organización visibles, foco y borradores preservados |
-| Transporte simulado | Cero red, cero gasto y etiqueta de simulación visible |
-| Piloto real autorizado | Eventos reales medidos, consumo consultado en Meta y protocolo de cierre |
+| Reserva sin inicio | prepared / none |
+| Inicio único durable | attempting / none |
+| Acuse con wamid verificado | accepted; no pisar entrega ya observada |
+| Rechazo definitivo sin aceptación | rejected / failed, error tipado |
+| Respuesta perdida o efectos no confirmables | unknown, conservar consumo/evidencia |
+| sent/delivered/read correlacionado | accepted y estado observado; resuelve unknown sin reenviar |
+| failed correlacionado sin entrega/lectura | accepted / failed si el webhook válido aporta wamid del intento; resuelve unknown sin inventar sent. Un rechazo HTTP definitivo sin esa aceptación sigue rejected / failed |
+| failed contradictorio con delivered/read | Preservar entrega/lectura y aviso delivery_conflict, nunca afirmar «no entregado» |
 
-La tabla es un plan, no pruebas ejecutadas. Los mocks no demuestran aprobaciones de Meta, custodia real, entrega, exactitud de factura ni comportamiento de red real.
+Conservar historia completa y timestamps del proveedor, no orden de recepción. Evidencia positiva read > delivered > sent; permitir saltos sin inventar eventos intermedios. failed anterior a entrega/lectura queda en historia; posterior o simultáneo marca conflicto. sent frente a failed sin entrega: manda timestamp mayor; empate favorece failed y conflicto. No borrar pruebas para reconciliar. Eventos futuros más de cinco minutos respecto del reloj de base quedan en cuarentena temporal, sin abrir ventana ni actualizar proyección; revisión/reprocesamiento explícito, no job automático C.
 
-## Secuencia de trabajo y puertas
+Persistir attempt_id UUID antes del POST y poner sus 36 caracteres, sin PII, en biz_opaque_callback_data. Límite interno propuesto 512, pero C solo emite UUID de 36; no afirmar que se verificó aquí el máximo externo. Correlación exige callback exacto y canal/portafolio/destinatario compatibles. failed puede omitir destinatario: usar asociación confiable canal/intento; destinatario contradictorio o wamid ligado a otro intento → cuarentena, no reconciliar. Sin callback, usar solo wamid previamente conocido del canal; si tampoco existe, evento huérfano que se reevalúa al registrar acuse.
 
-A. PR #32 ya está integrado y revisado; la instalación local del propietario se actualizó al mismo merge con respaldo previo, datos íntegros y sin migraciones. Este resultado no conecta WhatsApp.
+Webhook puede ganar a HTTP: adjuntar wamid al mismo intento con operación condicional única; acuse tardío no regresa estado. No asumir idempotencia externa ni exactly-once. Sin evidencia, unknown sigue incierto: observar al menos siete días desde intento; después observation_expired=true y revisión, sin inferir fracaso, devolver cuota ni reenviar. Evidencia tardía retenida aún se procesa. C bloquea reenvío sustituto mientras unknown; repetir la clave solo reutiliza/consulta. Futuro reintento manual con nueva clave necesita contrato y aviso de posible duplicación.
 
-B. LF-036 registra la reserva y esta propuesta documental antes de cualquier código. Revisar independientemente la propuesta y resolver el alcance y los contratos API, permisos y esquema detallados; documentar en PRODUCT/PRD/DECISIONS los cambios aprobados antes de implementar. No inferir aprobación técnica ni operativa a partir de aceptar la idea comercial.
+[account_update](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/account_update/) notifica cambios de permisos. PARTNER_REMOVED verificado o error de credencial clasificado → reconnect_required e incremento epoch. Nunca reactivar por pago/estado de mensaje. Invalidar preparados del epoch anterior. Inicio y revocación compiten por escritura condicional del canal: si ganó inicio, no declarar que se retiró una llamada ya autorizada. En vuelo conserva incertidumbre/evidencia; cancelación externa no se demuestra en C.
 
-C. Implementar un primer PR DRAFT de contratos, persistencia, recepción y bandeja con transporte offline. Ejecutar migraciones solo en laboratorio expresamente autorizado; ninguna dependencia nueva sin aprobación. Pruebas de PostgreSQL y navegador; confirmar CI en SHA exacto.
+## 7. Ventana, texto y cuota C propuesta
 
-D. Implementar el flujo de alta oficial y adaptador deshabilitado en PR separado revisable, tras aprobar la custodia de secretos y el contrato. No introducir una conexión operativa por el simple hecho de integrar código.
+Texto 1..4 096 puntos Unicode, sin NUL ni sustitutos sueltos; sin normalizar/recortar silenciosamente. Cuerpo API máximo 32 768 bytes en streaming; renderizar texto inerte. [Meta texto](https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/text-messages) fija 4 096 caracteres; conteo/rechazos anteriores son nuestra concreción C.
 
-E. Preparar acceso oficial de Meta y piloto de un negocio: titular y número, revisión de app/permisos y verificación aplicables, dominio HTTPS y callback, política de privacidad/retención, medio de pago del cliente, presupuesto y datos de prueba. Cada aceptación y autorización real corresponde al titular.
+Ventana C = último mensaje entrante validado de usuario +24 h, event_timestamp y clock_timestamp() de PostgreSQL. No renuevan estados/salientes ni recepción de mensaje atrasado. Exigir now < expires_at después de esperar bloqueos en admisión y otra vez al registrar inicio único. Llamadas quedan fuera de C; no convertir a plantilla. [Meta servicio](https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/send-messages) describe ventana; 131047 → MESSAGING_WINDOW_CLOSED.
 
-F. Con autorización concreta, probar recepción y respuesta manual real con destinatarios acordados, comprobar factura/consumo y cerrar incidencias. No abrir autoservicio público sin esta evidencia.
+[Meta límite por par](https://developers.facebook.com/documentation/business-messaging/whatsapp/about-the-platform#rate-limits): un mensaje cada seis segundos, 131056 al exceder. C no implementa ráfagas prestadas; 131056 → PROVIDER_RATE_LIMITED sin reenvío automático. Error posterior al intento no prueba que la llamada nunca salió.
 
-Después: captación de Meta Lead Ads, Messenger/Instagram y TikTok en contratos independientes. Sin creación de campañas ni envíos automáticos de IA.
+Propuesta D-004: 20 unidades/canal/día UTC y una en vuelo/canal, reserva atómica con intento/idempotencia/auditoría y separación de seis segundos por par. Revalidar membresía, canal/epoch, identidad, ventana y cuota tras bloqueos. Intento conserva bucket original al cambiar día; repetición no consume otra unidad. Registrar inicio consume definitivamente unidad C incluso en failed/unknown. Solo devolver por cancelación confirmada antes de inicio, si la base confirma devolución. Cerrar exclusión de vuelo no devuelve unidad ni permite segundo envío del intento. Unknown conserva consumo pero no bloquea todas las otras conversaciones; plazo por par desde inicio. No confundir cuota con presupuesto/factura Meta.
 
-## Fuentes oficiales consultadas el 2026-12-10
+## 8. Cuatro contratos HTTP C, no instalados
 
-- [Meta: Embedded Signup](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/overview): flujo oficial, propiedad del cliente, pagos según tipo de proveedor y aprobaciones. Usar versión vigente; no comenzar con v2/v3 retiradas.
-- [Meta: onboarding como Tech Provider](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-customers-as-a-tech-provider): pasos del servidor y medio de pago del cliente.
-- [Meta: precios](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing): cobro por entrega, mercado/categoría y condiciones vigentes. No usar la antigua premisa de respuestas de servicio ilimitadas gratis.
-- [Meta: webhooks](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/overview): recepción de mensajes/estados e identidad BSUID con teléfono opcional.
+Futuros esquemas Zod con dependencia existente: entrada API estricta, UUID canónico, cadenas acotadas y fechas UTC ISO-8601. No aceptar role, actor, org, recipient, channel, provider o simulate en cuerpo. ID inválido/ajeno → 404 genérico; sesión ausente/expirada → 401. Membresía vigente en cada operación. Owner/admin/sales leen/responden; solo arnés configura. POST autenticado exige Origin confiable, JSON y límite de bytes.
 
-## Evidencia y siguientes autorizaciones
+Todas las respuestas JSON llevan requestId UUID de servidor y Cache-Control:no-store. Error común {code,message,requestId,attemptId}, attemptId UUID propio o null, sin contenido ni error crudo SQL/Meta. idempotencyKey de entrada no es requestId de respuesta.
 
-Se leyeron AGENTS, PRODUCT, PRD, DECISIONS, AUTOPILOT y BACKLOG; se verificó el merge real de PR #32 y se registró LF-036 antes de redactar este contrato. Las comprobaciones documentales y de coordinación ejecutadas se enumeran en la [spec LF-036](../specs/LF-036.md); CI se reporta ligado al candidato del PR. La matriz de aceptación anterior es futura: ninguna prueba de WhatsApp fue ejecutada.
+Tipos (campos obligatorios, null solo donde se declara):
 
-Solo cambian HANDOFF, ROADMAP, spec LF-036 y este contrato. Sin código, dependencias, migraciones, workflows, configuración o credenciales, ni cambios a PRODUCT/PRD/DECISIONS/BACKLOG. La base y la aplicación local del propietario no forman parte de esta rama documental.
+- Contact = {id:UUID,displayName:string|null,identityState:ready|pending|conflict}; nombre máximo 256 puntos, nunca inventado.
+- Conversation = {id:UUID,channelId:UUID,contact:Contact,createdAt:UTC,windowExpiresAt:UTC|null,channelState:ready|reconnect_required|disconnected,simulated:true}; ready sintético no significa conectado a Meta.
+- Attempt = {id:UUID,dispatchState:enum §6,deliveryState:enum §6,deliveryConflict:boolean,observationExpired:boolean,createdAt:UTC,simulated:true}.
+- Message = {id:UUID,conversationId:UUID,direction:inbound|outbound,text:string|null,type:text|unsupported,eventAt:UTC,recordedAt:UTC,attempt:Attempt|null,simulated:true}; texto null para unsupported, sin callback/BSUID/payload secreto.
+- Quota = {dayUtc:YYYY-MM-DD,limit:20,used:entero 0..20,remaining:entero 0..20}; día actual del servidor y canal de conversación.
 
-Puertas pendientes antes de operación real: revisión y aprobación del alcance/contratos; custodia de secretos y retención; aplicación y permisos oficiales de Meta; titular/número y requisitos de coexistencia; transporte/callback y ejecución recuperable; destinatarios, cuotas y presupuesto concretos; evidencia de pruebas externas autorizadas. No se dan por resueltas mediante mocks ni por integrar documentación.
+| Ruta | Entrada | Éxito |
+|---|---|---|
+| POST /api/channels/whatsapp/webhook | Firma/sobre §5, sin sesión | 200 {status:true,requestId} tras commit completo |
+| GET /api/organizations/:org/conversations | Query {limit?:decimal entero 1..50,cursor?:base64url hasta 2 048 bytes}, default 20, sin campos extra | 200 {items:Conversation[],nextCursor:string|null,requestId} |
+| GET /api/organizations/:org/conversations/:conversation/messages | Misma query, org/conversación autorizados | 200 {items:Message[],nextCursor:string|null,conversation:Conversation,quota:Quota,requestId} |
+| POST /api/organizations/:org/conversations/:conversation/messages | Estricto {idempotencyKey:UUID,text:string}, límites §7 | 201 nuevo conocido; 200 repetición conocida; 202 incierto: {message:Message,attempt:Attempt,quota:Quota,warningCode:SEND_RESULT_UNKNOWN|null,requestId} |
+
+En 202 warningCode=SEND_RESULT_UNKNOWN; 200/201 null. Un éxito acredita registro, no entrega. Rechazo del transporte usa error tipado con attemptId si se confirmó su registro; la UI puede leerlo. No confirmar registro → 503 RESULT_NOT_CONFIRMED, conservar clave. Escenarios de fallo solo desde arnés, no flags de usuario.
+
+Idempotencia (org,actor,key), hash de versión v1.1, conversación, canal/epoch, BSUID y texto exacto. Repetición autorizada consulta intento primero y compara contra destino original almacenado, no alias mutable; mismo texto/conversación devuelve resultado sin enviar ni consumir. Otra conversación/texto con misma clave →409. Si perdió membresía no revela intento. Doble clic concurrente: un solo ganador de base y mismo attempt.id.
+
+Paginación C: conversaciones por created_at DESC,id DESC (creación, no actividad); mensajes por recorded_at DESC,id DESC (recepción, no hora afirmada por emisor), fechas inmutables con precisión completa. Cursor base64url firmado HMAC con clave sintética distinta de webhook: {v:1,org,actor,recurso,conversation|null,limit,after:[timestamp,id],upperSequence,expiresAt}. Publicación asigna secuencia por organización bajo bloqueo retenido hasta commit; captura de primera página/upperSequence toma ese mismo bloqueo para excluir inserciones no confirmadas. Páginas siguientes filtran sequence<=upperSequence y keyset estricto. Nuevos mensajes aparecen al refrescar; estados pueden actualizarse, no se promete snapshot histórico. Expira a los 15 minutos de reloj de base sin renovar al avanzar; alterado/ajeno/vencido →422 INVALID_CURSOR. Revalidar sesión aunque cursor válido.
+
+| HTTP | Códigos |
+|---|---|
+| Webhook | Los definidos en §5; sesión no sustituye firma |
+| 401 | UNAUTHENTICATED |
+| 404 | NOT_FOUND para inaccesible/ajeno/ID inválido o laboratorio deshabilitado |
+| 409 | IDEMPOTENCY_CONFLICT, CHANNEL_NOT_READY, RECONNECT_REQUIRED, IDENTITY_NOT_READY, MESSAGING_WINDOW_CLOSED, SEND_REJECTED |
+| 422 | INVALID_INPUT o INVALID_CURSOR, sin eco del valor |
+| 429 | LOCAL_QUOTA_EXCEEDED, CHANNEL_BUSY, PAIR_RATE_LIMITED o PROVIDER_RATE_LIMITED; Retry-After entero calculado, seis segundos si proveedor no concreta; no programar retry |
+| 413/415 | BODY_TOO_LARGE / UNSUPPORTED_MEDIA_TYPE, sin intento nuevo |
+| 503 | SERVICE_UNAVAILABLE solo para fallo previo confirmado sin efectos; RESULT_NOT_CONFIRMED cuando efectos inciertos |
+
+UI mantiene organización/rol/destinatario y etiqueta simulated visibles. Confirmación humana distinta de IA. Aplicar respuestas solo a su org/conversación y si no son anteriores al estado ya mostrado. Cambio de conversación invalida aplicación de respuestas, no borra intentos. Cuota del día nuevo puede ser menor; no usar máximo indiscriminado. 202/503 incierto conserva texto/clave y muestra «Resultado sin confirmar»; lectura/repetición de misma clave nunca inicia otro envío. Foco/borrador sobreviven a errores, móvil y teclado; nada de «No se envió» sin evidencia.
+
+## 9. Puertas de conexión, custodia y costes reales
+
+| Material futuro | Custodio/condición propuesta |
+|---|---|
+| Secreto app Meta | Operador LeadFlow, gestor de secretos servidor aún sin elegir, fuera de UI/Git/tablas comerciales |
+| Token del negocio | Concesión del titular, cifrado servidor y mínimo permiso/activos verificados; probar revocación/reautorización |
+| Token de verificación webhook | Operador, aleatorio separado; solo desafío de alta, no firma POST |
+| PIN de registro/dos pasos | Lo elige y conserva titular en flujo oficial; no generar/cambiar/guardar silenciosamente por LeadFlow |
+| Claves C | Sintéticas efímeras para firma/cursor, sin acceso externo; destruir al cerrar laboratorio |
+
+Antes del alta: custodios, acceso mínimo, rotación/revocación y recuperación probados para cada material. No asumir token perpetuo ni admitir dos secretos de firma sin contrato/evidencia específicos. Validez desconocida → fallo cerrado y reconexión. Hoy no generar ningún secreto, ni siquiera sintético.
+
+[Alta Tech Provider](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-customers-as-a-tech-provider) tiene flujo y medio de pago cliente que C no prueba. No compartir crédito ni adelantar cargos. Registrar titular, portafolio, cuenta y número aprobados y evidencia de control, no inferirlos del rol local.
+
+Propuesta: excluir coexistencia también del primer piloto real. No migrar/borrar/desconectar un número usado en app sin consentimiento. Si hace falta, parar esa selección y proponer contrato de historial, smb_message_echoes y límites. [Meta coexistencia](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-business-app-users) no se satisface con un enum origin; C reconoce eco como unsupported sin simular historial sincronizado.
+
+[Precios oficiales consultados](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing): desde octubre de 2026 servicio cobra por mensaje entregado, primeros 1 000/mes/número sin cargo. La página vigente describe ventana gratuita de punto de entrada CTWA de hasta siete días con condiciones; no fijar la antigua cifra de 72 h ni confundir gratuidad con permiso de texto fuera de ventana de atención. UI futura: «Esta respuesta puede generar un cargo de Meta a tu empresa». Tarifas por mercado/categoría fechadas, no factura calculada desde cuota local.
+
+Coste LeadFlow, factura Meta y presupuesto publicitario separados. Sin suscripción, pasarela o renovación automática aprobadas; pagar no reautoriza canal. Antes de primer envío real: máximo de envíos, destinatarios, horario y presupuesto expreso, aunque pueda aplicar franquicia. Retención real de mensajes/sobres, jurisdicción, privacidad, purga, restauración y supervisión de webhooks fallidos siguen pendientes. Borrar laboratorio no prueba cumplimiento productivo.
+
+## 10. Matriz futura, no ejecutada
+
+| ID | Caso C | Evidencia requerida |
+|---|---|---|
+| C01 | Dos org/tres roles, ID/cursor/rol falsificado | RLS y autorización sin cruce |
+| C02 | Firma/UTF-8/JSON/tamaño/profundidad inválidos | Rechazo sin efectos/log sensible |
+| C03 | Varios entry/changes/org y fallo al final | Commit completo una vez o rollback 503 |
+| C04 | Duplicados concurrentes/variantes de estado | Un mensaje/proyección con historia íntegra |
+| C05 | Desconocido con firma válida/cuarentena llena | 200 metadatos acotados, cero canal/contenido nuevo |
+| C06 | sent→failed, read adelantado, failed tras entrega | Historia, precedencia/conflicto en todos los órdenes |
+| C07 | HTTP perdido, callback tardío, webhook antes de acuse/reinicio | Mismo intento, unknown resuelto solo con evidencia, cero segundo envío |
+| C08 | Siete días sin prueba, evento tardío/callback contradictorio | Sin fracaso/refund inventados; correlación o cuarentena |
+| C09 | BSUID sin teléfono, ambos cambios de identidad/alias en conflicto | Identidad conservada o bloqueo, no fusión de prospectos |
+| C10 | parent_user_id y otro portafolio; payload BSUID | Sin unión cruzada, recipient y sin to |
+| C11 | PARTNER_REMOVED/error token compiten con inicio | Epoch/corte atómico, conservar efecto autorizado |
+| C12 | Mensaje atrasado/futuro, ventana vence tras bloqueos, 131047 | Ventana por evento y sin inicio local no autorizado |
+| C13 | 4096/4097 puntos, emoji/NUL/sustitutos y cuerpo sin longitud | Texto inerte y límites exactos |
+| C14 | Claves simultáneas/reutilizadas, cambio alias/membresía | Un intento/cuota o conflicto/denegación sin filtración |
+| C15 | Cambio día, cuota concurrente, devolución perdida, 131056 | Límites atómicos, consumo incierto conservado, sin retry |
+| C16 | Páginas con inserciones en vuelo/cursor alterado | Sin omisión/duplicado del conjunto publicado |
+| C17 | Lecturas antiguas, cambio org/conversación/día, doble clic | Sin sobrescritura ni destinatario equivocado |
+| C18 | Móvil/teclado/axe y error de confirmación | Foco/borrador/clave preservados; simulación visible |
+| C19 | Laboratorio deshabilitado o transporte real solicitado | 404/fallo cerrado, cero red/gasto/secreto externo |
+| C20 | Tipo no soportado/eco de app | Unsupported, sin ejecutar/descargar/fingir sincronización |
+
+PostgreSQL descartable con roles separados y navegador contra servidor real; transporte local instrumentado. Inyectar pérdida/orden de respuestas sin sustituir autorización/persistencia. Medir memoria/latencia/contención del sobre límite para D-005. Estos casos no prueban custodia efectiva, permisos Meta, red productiva, factura, entrega ni cancelación externa.
+
+## 11. Secuencia y evidencia
+
+A. PR #32/actualización local ya completados; no conectan WhatsApp.
+
+B. Revisar v1.1 de LF-036 y decidir solo integración documental. No autoaprobar esta corrección.
+
+C. Tras §1–2, reservar LF-037 con rutas propias, proponer SQL/permisos antes del código y autorizar laboratorio; implementar solo §3 en DRAFT y confirmar CI del SHA final. Mencionar LF-037 no crea reserva.
+
+D. Otra propuesta de alta/adaptador/custodia/desconexión, modo y versión explícitos; después resolver §9 y autorización acotada para probar recepción/respuesta humana real. Autoservicio de terceros requiere validación adicional.
+
+Comprobaciones ejecutadas en [spec LF-036](../specs/LF-036.md) y PR ligadas al candidato. Solo cuatro documentos; PRODUCT/PRD/DECISIONS/BACKLOG sin edición. Ningún C01–C20, migración o API Meta ejecutados: se consultó documentación pública. La propuesta corregida no concede permiso de implementación ni merge.
