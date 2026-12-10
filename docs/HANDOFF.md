@@ -677,7 +677,6 @@ Este registro versionado es la fuente operativa de reservas, no las notas histó
         "head_sha": "a520cf94e346b0430791c8b12a7344d15506bd7e",
         "merge_sha": "39e0140fe4ff80e9d8b31246023ebb14efbfcb49"
       }
-
     },
     {
       "id": "LF-033",
@@ -707,7 +706,6 @@ Este registro versionado es la fuente operativa de reservas, no las notas histó
         "head_sha": "33a162bfa1b6918e65a70582a8449ea358bede96",
         "merge_sha": "a13381f3d5c3e61577ad78181258f5c9b08ebb53"
       }
-
     },
     {
       "id": "LF-034",
@@ -740,7 +738,7 @@ Este registro versionado es la fuente operativa de reservas, no las notas histó
       "id": "LF-035",
       "owner": "Claude",
       "branch": "claude/great-hopper-au1q2b",
-      "state": "active",
+      "state": "completed",
       "files": [
         "docs/HANDOFF.md",
         "docs/ROADMAP.md",
@@ -776,6 +774,22 @@ Este registro versionado es la fuente operativa de reservas, no las notas histó
         "tests/identity-e2e/**",
         "tests/imports-e2e/**",
         "tests/password-recovery-e2e/**"
+      ],
+      "completion": {
+        "head_sha": "915b37cdf2ec4e6e420a345acbcd48fb3059b56b",
+        "merge_sha": "ed96774d0408b21b4358d5fae36c9c4be1eeaac1"
+      }
+    },
+    {
+      "id": "LF-036",
+      "owner": "ChatGPT",
+      "branch": "design/lf-036-whatsapp-pilot-contract",
+      "state": "active",
+      "files": [
+        "docs/HANDOFF.md",
+        "docs/ROADMAP.md",
+        "docs/specs/LF-036.md",
+        "docs/channels/WHATSAPP-PILOT-CONTRACT.md"
       ]
     }
   ]
@@ -1326,3 +1340,13 @@ Responsable ChatGPT; revisión independiente Claude pendiente. El propietario au
 - Pendiente: CI del SHA publicado, revisión independiente y autorización separada de merge. PR DRAFT; sin merge ni auto-merge.
 - CI del candidato `02869f5015d5001c0ad1941ae49c9fde4474c44b` verde (run 46357421601).
 - Corrección v1.1 del hallazgo de la revisión independiente sobre `02869f50` (cajón móvil abierto que, oculto al pasar a escritorio, seguía modal y dejaba inerte la barra lateral): contrato en docs/specs/LF-035.md §10 antes del código; solo `src/modules/leads/workspace-shell.tsx` y la regresión de navegador.
+
+
+## LF-036 — contrato documental del primer piloto de WhatsApp
+
+- Responsable: ChatGPT. Revisión independiente: Claude, pendiente. Base `ed96774d0408b21b4358d5fae36c9c4be1eeaac1`; rama `design/lf-036-whatsapp-pilot-contract`.
+- LF-035 se cierra con el head auditado `915b37cdf2ec4e6e420a345acbcd48fb3059b56b` y el merge real de PR #32 `ed96774d0408b21b4358d5fae36c9c4be1eeaac1`; padres y árbol comprobados con Git. El cierre no cambia su responsable histórico.
+- Autorización del propietario en este chat: actualizar su instalación conservando datos y continuar con el contrato de WhatsApp. Esta reserva cubre solo documentación. No autoriza conexión, envíos, credenciales operativas, facturación, gasto, cambios de esquema/API/permisos, despliegue ni activación de IA/AUTOPILOT.
+- Reserva registrada antes de redactar el contrato: docs/HANDOFF.md, docs/ROADMAP.md, docs/specs/LF-036.md, docs/channels/WHATSAPP-PILOT-CONTRACT.md.
+- Objetivo: proponer conexión empresarial oficial, bandeja de texto y envío humano, enlace con prospectos y pago del consumo directamente por el cliente; campañas permanecen en Meta Ads/TikTok Ads.
+- Estado inicial: contrato y revisión pendientes. La implementación requiere revisión independiente del contrato y autorización posterior; PRODUCT/PRD/DECISIONS actuales no se sustituyen por esta propuesta. BACKLOG intacto con execution_enabled=false.
