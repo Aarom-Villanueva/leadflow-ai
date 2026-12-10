@@ -740,7 +740,7 @@ Este registro versionado es la fuente operativa de reservas, no las notas histó
       "id": "LF-035",
       "owner": "Claude",
       "branch": "claude/great-hopper-au1q2b",
-      "state": "active",
+      "state": "completed",
       "files": [
         "docs/HANDOFF.md",
         "docs/ROADMAP.md",
@@ -776,6 +776,22 @@ Este registro versionado es la fuente operativa de reservas, no las notas histó
         "tests/identity-e2e/**",
         "tests/imports-e2e/**",
         "tests/password-recovery-e2e/**"
+      ],
+      "completion": {
+        "head_sha": "915b37cdf2ec4e6e420a345acbcd48fb3059b56b",
+        "merge_sha": "ed96774d0408b21b4358d5fae36c9c4be1eeaac1"
+      }
+    },
+    {
+      "id": "LF-036",
+      "owner": "ChatGPT",
+      "branch": "design/lf-036-whatsapp-pilot-contract",
+      "state": "active",
+      "files": [
+        "docs/HANDOFF.md",
+        "docs/ROADMAP.md",
+        "docs/specs/LF-036.md",
+        "docs/channels/WHATSAPP-PILOT-CONTRACT.md"
       ]
     }
   ]
@@ -1326,3 +1342,21 @@ Responsable ChatGPT; revisión independiente Claude pendiente. El propietario au
 - Pendiente: CI del SHA publicado, revisión independiente y autorización separada de merge. PR DRAFT; sin merge ni auto-merge.
 - CI del candidato `02869f5015d5001c0ad1941ae49c9fde4474c44b` verde (run 46357421601).
 - Corrección v1.1 del hallazgo de la revisión independiente sobre `02869f50` (cajón móvil abierto que, oculto al pasar a escritorio, seguía modal y dejaba inerte la barra lateral): contrato en docs/specs/LF-035.md §10 antes del código; solo `src/modules/leads/workspace-shell.tsx` y la regresión de navegador.
+
+
+## LF-036 — contrato documental del primer piloto de WhatsApp
+
+- Responsable: ChatGPT. Revisión independiente: Claude revisó v1.0/v1.1; v1.2 pendiente. Base `ed96774d0408b21b4358d5fae36c9c4be1eeaac1`; rama `design/lf-036-whatsapp-pilot-contract`.
+- LF-035 se cierra con el head auditado `915b37cdf2ec4e6e420a345acbcd48fb3059b56b` y el merge real de PR #32 `ed96774d0408b21b4358d5fae36c9c4be1eeaac1`; padres y árbol comprobados con Git. El cierre no cambia su responsable histórico.
+- Autorización del propietario en este chat: actualizar su instalación conservando datos y continuar con el contrato de WhatsApp. Esta reserva cubre solo documentación. No autoriza conexión, envíos, credenciales operativas, facturación, gasto, cambios de esquema/API/permisos, despliegue ni activación de IA/AUTOPILOT.
+- Reserva registrada antes de redactar el contrato: docs/HANDOFF.md, docs/ROADMAP.md, docs/specs/LF-036.md, docs/channels/WHATSAPP-PILOT-CONTRACT.md.
+- Objetivo: proponer conexión empresarial oficial, bandeja de texto y envío humano, enlace con prospectos y pago del consumo directamente por el cliente; campañas permanecen en Meta Ads/TikTok Ads.
+- Estado inicial: contrato y revisión pendientes. La implementación requiere revisión independiente del contrato y autorización posterior; PRODUCT/PRD/DECISIONS actuales no se sustituyen por esta propuesta. BACKLOG intacto con execution_enabled=false.
+- Entrega documental: contrato v1.0 propuesto en docs/channels/WHATSAPP-PILOT-CONTRACT.md; cuatro rutas, foundation=false, verified_releases:[LF-035], 230/230 coordinación y tres enlaces internos verificados. Sin pruebas de WhatsApp ni código operativo. CI del candidato se informa en el PR; revisión de Claude y autorización posterior pendientes. No fusionar automáticamente.
+- Revisión independiente v1.0 recibida del propietario: Claude verificó `2663e72b` y considera integrable la intención como propuesta, no lista para implementación. Hallazgos A1–A4/M1–M9/B1–B3 trazados en spec LF-036. La revisión anterior no se atribuye al candidato corregido.
+- Corrección documental v1.1: separa C offline del piloto; define despacho/entrega y failed tardío, correlación por intento/wamid, identidad BSUID/alias, recepción completa/atómica y cuarentena, ventana/cuota propuesta, cuatro contratos HTTP y decisiones compartidas previas. Custodia, proveedor, retención y operación reales permanecen como puertas; PRODUCT/PRD/DECISIONS no se editan ni aprueban aquí.
+- Fuentes oficiales consultadas de nuevo: se publica Embedded Signup v5 además de v4 y punto de entrada gratuito de hasta siete días según condiciones actuales; no replicar afirmaciones anteriores de única versión v4 ni fijar 72 h. Node local 24.22.3, CI fijado por .nvmrc 24.19.0.
+- Sin implementación ni pruebas C01–C20. Comprobaciones locales y CI del nuevo SHA se reportan en PR #33; sigue DRAFT, sin aprobación propia, merge, conexión, secretos, datos reales o gasto. Nueva revisión independiente y autorización posterior pendientes. La aplicación local del propietario sigue fuera de esta tarea.
+- Revisión v1.1 recibida: Claude verificó `3f955807` y permite preparar SQL/permisos de LF-037, no implementar. Corrección v1.2 trazada N1–N9 en spec: resolución de estados sin metadata, lectura sin bloqueo de publicación/contador transaccional final, política de unknown y salida por arnés, activación local explícita, límites experimentales y contratos precisados. C01–C22 siguen futuros; SQL y enmiendas compartidas requieren revisión/aprobación previas.
+- Discrepancia de fuente: ejemplo oficial failed consultado sí contiene metadata; soporte a su ausencia se propone defensivamente, no se atribuye omisión universal a Meta. No asumir callback disponible en failed. Solo documentación pública, sin servicios operativos.
+- V1.2 mantiene cuatro rutas y reserva LF-036, sin crear LF-037 ni modificar PRODUCT/PRD/DECISIONS/BACKLOG. Validación final y CI se registran ligados al nuevo candidato en PR #33; pendiente nueva revisión y autorización de merge, sin auto-merge ni cambios a la instalación local.
