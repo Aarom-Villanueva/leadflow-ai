@@ -1,6 +1,6 @@
 # LeadFlow — esquema, permisos y pruebas del laboratorio offline de WhatsApp (LF-037)
 
-Versión 1.1 propuesta, 2026-12-13 (America/Lima). Autor inicial Claude; corrección por ChatGPT autorizada por el propietario tras revisar ecd1be7c. La reserva conserva su responsable histórico; el delta requiere revisión independiente. Concreta el incremento C del [contrato v1.3 de LF-036](WHATSAPP-PILOT-CONTRACT.md) («el contrato»); donde este documento y el contrato discrepen, manda el contrato y la discrepancia es un defecto de esta propuesta.
+Versión 1.2 propuesta, 2026-12-13 (America/Lima). Autor inicial Claude; correcciones por Codex, el asistente de OpenAI de este chat denominado «ChatGPT» en los registros anteriores. No son dos autores independientes. La reserva conserva a Claude y el delta requiere revisión ajena a su autor. Concreta el incremento C del [contrato v1.3 de LF-036](WHATSAPP-PILOT-CONTRACT.md) («el contrato»); donde este documento y el contrato discrepen, manda el contrato y la discrepancia es un defecto de esta propuesta.
 
 ## 0. Estado y autoridad
 
@@ -119,6 +119,9 @@ create table wa_lab_outbound_attempts(
   error_code text check(error_code is null or error_code ~ '^[A-Z_]{3,40}$'),
   usage_day date,                                        -- bucket original; fijado al registrar inicio
   started_at timestamptz(3),
+  completion_token_hash text unique check(completion_token_hash is null or completion_token_hash ~ '^[0-9a-f]{64}$'),
+  completion_token_epoch integer check(completion_token_epoch is null or completion_token_epoch>=1),
+  completion_consumed_at timestamptz(3),                 -- un solo registro del dispatcher por inicio
   finished_at timestamptz(3),
   observation_expires_at timestamptz(3),                 -- started_at + 7 días cuando dispatch_state='unknown'
   reviewed_at timestamptz(3), reviewed_by text,          -- revisión humana por arnés (contrato §6)
@@ -131,6 +134,12 @@ create table wa_lab_outbound_attempts(
   foreign key(organization_id,actor_id) references memberships(organization_id,user_id),
   check(dispatch_state<>'prepared' or started_at is null),                       -- un rechazo en lf_wa_start puede no tener inicio
   check(dispatch_state not in('attempting','accepted','unknown') or started_at is not null),
+  check((started_at is null)=(completion_token_hash is null)),
+  check((completion_token_hash is null)=(completion_token_epoch is null)),
+  check(completion_token_epoch is null or completion_token_epoch=channel_epoch),
+  check(completion_consumed_at is null or completion_token_hash is not null),
+  check(dispatch_state<>'rejected' or
+    ((started_at is null and delivery_state='none') or (started_at is not null and delivery_state='failed'))),
   check((dispatch_state='unknown')=(observation_expires_at is not null)),
   check((reviewed_at is null)=(reviewed_by is null))
 );
@@ -302,10 +311,10 @@ Pruebas obligatorias: ninguno de los cuatro roles tiene SELECT/INSERT/UPDATE/DEL
 
 ## 4. Orden de bloqueos y publicación
 
-Orden global único, para toda transacción que escriba (receptor, sesión y arnés):
+Orden global único para toda transacción escritora: receptor, sesión, dispatcher y arnés.
 
+0. Capacidad global de cuarentena, solo si receptor/arnés va a modificarla; antes de todos los bloqueos de organización. Ningún otro camino lo toma ni vuelve a él después.
 1. Membresía (`lf_lock_membership`), solo en funciones de sesión.
-   Si receptor/arnés escribe cuarentena de desconocidos, tomar su bloqueo de capacidad global antes de cualquier bloqueo de organización. Ningún camino lo toma después de bloquear negocio. Este bloqueo no lo toman lecturas ni sobres completamente conocidos.
 2. Bloqueos de negocio por organización: `pg_advisory_xact_lock(hashtextextended('lf037-org:'||org,0))` en orden de UUID ascendente.
 3. Filas de canal `FOR UPDATE` en orden de `id` ascendente.
 4. Conversaciones `FOR UPDATE` en orden de `id` ascendente.
@@ -316,6 +325,8 @@ Orden global único, para toda transacción que escriba (receptor, sesión y arn
 Prohibido volver a un nivel anterior tras tomar uno posterior. Los bloqueos advisory de LF-034 (`lf034-*`) no se toman nunca junto con estos.
 
 Revalidación (contrato §5, R4): tras el paso 3, releer asociación cuenta/canal/organización, `state` y `epoch`. Si cambió la pertenencia o el conjunto a bloquear, `rollback` sin efectos y el receptor responde 503. Un canal revocado admite evidencia histórica de intentos de su asociación original sin reactivarse ni admitir envíos.
+
+El dispatcher primero lee el intento SIN bloquear solo para descubrir organización/canal/conversación; después toma los bloqueos desde el paso 2 y, tras el paso 5, relee y valida asociación, estado, started_at y capacidad de finalización. Si cambió el conjunto, rollback sin tomar bloqueos fuera de orden. El token se vincula al channel_epoch ORIGINAL almacenado del intento; no se exige que coincida con el epoch actual del canal, pues impediría registrar resultados después de una revocación. Cambios actuales nunca reactivan canal ni autorizan otro envío. El abandono de prepared del arnés sigue también 2–5 y revalida después del bloqueo del intento.
 
 Lectura (primera página), en una única sentencia y sin `FOR UPDATE/FOR SHARE` ni bloqueos advisory:
 
@@ -342,17 +353,21 @@ Todas `security definer set search_path=pg_catalog`, nombres calificados, errore
 | `lf_wa_conversations(p_org uuid,p_limit int,p_after_at timestamptz,p_after_id uuid,p_upper bigint) returns setof record` | Lista paginada (§4). `p_upper` null en la primera página. Devuelve `upper_sequence`, conversación, contacto, `windowExpiresAt`, `channelState`, `outcomeReviewRequired`. |
 | `lf_wa_messages(p_org uuid,p_conversation uuid,p_limit int,p_after_at timestamptz,p_after_id uuid,p_upper bigint)` | Mensajes con su intento y la cuota del día actual del canal. Conversación ajena o inexistente → sin filas (la ruta responde 404). |
 | `lf_wa_admit(p_org uuid,p_conversation uuid,p_key uuid,p_hash text,p_text text) returns jsonb` | Admisión idempotente. Orden: consultar `(org,actor,key)`; si existe y `request_hash` coincide → `replay` con el intento y su mismo Message; si difiere → `conflict`. Dos admisiones simultáneas con la misma clave: la que pierde la restricción única relee la fila ganadora y responde `replay` o `conflict`, sin crear otra fila. Si no existe: bloqueos §4 y revalidaciones del contrato (canal/epoch/identidad, revisión, ventana, vuelo, separación y cuota); crear intento prepared con destino inmutable y su ÚNICO Message outbound/simulated, wamid null, event_at/recorded_at de la admisión. Publicar ese Message en fase final del mismo commit. Se muestra «Preparado», nunca «Enviado» por existir la fila. Cada rechazo de admisión previo a crear intento no crea nada y devuelve su código. |
-| `lf_wa_start(p_attempt uuid) returns jsonb` | Inicio único: revalida todo lo anterior tras bloquear; consume la unidad del bucket del día; `prepared→attempting`; fija `in_flight_attempt_id`, `started_at` y `usage_day`. Si el canal cambió de epoch o estado → el intento pasa a `rejected` con `RECONNECT_REQUIRED` sin consumo. Un segundo `start` del mismo intento → `already_started`. |
+| `lf_wa_start(p_attempt uuid) returns jsonb` | Inicio único: revalida autorización/condiciones tras bloquear; prepared→attempting, consume unidad y fija vuelo/started_at/usage_day. Genera capacidad aleatoria de 32 bytes solo en este inicio, guarda únicamente SHA-256 ligado al intento y su channel_epoch original y devuelve el token EN CLARO una sola vez al puerto interno del servidor junto a started_now. Nunca en HTTP, lecturas, errores, logs o fixtures persistentes. Ya iniciado devuelve already_started SIN token; no reemitirlo si se pierde la respuesta del commit. Canal revocado antes del inicio puede cerrar el prepared como rejected/none con RECONNECT_REQUIRED, sin consumo ni token; si falta membresía se deniega y el prepared solo podrá abandonarse por arnés. |
 | `lf_wa_attempt(p_org uuid,p_attempt uuid) returns jsonb` | Lectura autorizada coherente del Attempt, su Message y cuota actual para construir respuesta/repetición; revalida sesión, membresía y acceso a conversación. No reutilizar el snapshot prepared previo al transporte ni convertir la respuesta interna del dispatcher en datos comerciales. |
 
 ### 5.2 Registro interno del resultado (`lf037_dispatcher`)
 
-Estas funciones solo registran evidencia de intentos con started_at fijado por un inicio autorizado. No requieren que la membresía del actor original siga activa: comprobarla aquí impediría conservar un resultado ya producido tras revocación. En su lugar, el rol restringido y el ID capturado por el servidor después de lf_wa_start delimitan la llamada. Derivar organización/canal/conversación del intento almacenado y bloquear en orden §4; nunca aceptarlos por argumento ni cambiar destino, texto, actor, epoch o cuota consumida. No hay ruta HTTP pública de finalización. Retorno interno acotado {attemptId,dispatchState,deliveryState}, sin mensaje, texto, contacto o datos de otra organización. Credencial de dispatcher jamás llega al navegador o al runtime SQL de sesión.
+Estas funciones requieren el rol dispatcher Y la capacidad del inicio; un attempt_id no basta. Tras bloquear §4, comprobar formato del token, hash contra el guardado en ESE intento, epoch original y consumo pendiente. Token ajeno/incorrecto o intento inexistente → error genérico COMPLETION_NOT_AUTHORIZED sin estado ni efectos. Capacidad ya consumida → COMPLETION_ALREADY_RECORDED sin nueva mutación ni reenvío. Consumir token y registrar el resultado en la misma transacción: rollback no lo consume; pérdida de confirmación no autoriza reutilizarlo con otro resultado. El rol no puede leer hashes, emitir, recuperar o rotar capacidades ni consultar otros intentos. Suponer una coincidencia de ID por disciplina del servidor ya no es parte de la autorización.
+
+No exigir membresía actual del actor: eso impediría registrar un resultado previo a la revocación. Derivar ámbito del intento y validar vínculo del token; no aceptar ámbito/actor por argumento ni cambiar destino/texto/epoch/cuota. Capacidad queda solo en memoria del servidor hasta una finalización; no viaja en biz_opaque_callback_data, que sigue siendo solo attempt_id. No hay endpoint público de finalización. Retorno interno acotado {attemptId,dispatchState,deliveryState}, sin contenido. Credencial de dispatcher y token nunca llegan al navegador. Esto propone campos y comportamiento futuros, no genera un secreto en esta tarea.
 
 | Función | Contrato |
 |---|---|
-| `lf_wa_finish_dispatch(p_attempt uuid,p_outcome text,p_wamid text,p_error text) returns jsonb` | Registra aceptación verificada con wamid único o rechazo definitivo, también al confirmar un resultado antes unknown. No autoriza nuevos envíos. Actualiza el Message ya publicado, únicamente su vínculo wamid; su id/fechas/publicación no cambian y estado se lee del intento. Repite sin duplicar y preserva evidencia positiva que ya llegó por webhook. Correlaciona huérfanos, reproyecta y recalcula bloqueo de conversación. Libera in_flight_attempt_id SOLO si aún apunta a este intento; nunca limpia el vuelo de uno posterior. Datos contradictorios se conservan como conflicto, no se sobreescribe una entrega conocida con un rechazo. Al salir de unknown limpia observation_expires_at conforme al CHECK, sin borrar el historial de evidencia. |
-| `lf_wa_mark_unknown(p_attempt uuid) returns jsonb` | Si sigue attempting y carece de evidencia resolutiva: unknown, plazo de observación y bloqueo de conversación; liberar solo su vuelo, en el mismo commit, sin devolver consumo. Si ya llegó evidencia aceptada/entregada o un rechazo definitivo, no degradar a unknown: devolver estado registrado y conservar evidencia. El Message de la admisión sigue visible con el mismo ID, por lo que GET/repetición/202 pueden representar el intento sin inventar una fila. Si no confirma persistencia, 503 RESULT_NOT_CONFIRMED y recuperación por arnés, nunca liberación supuesta. |
+| `lf_wa_finish_dispatch(p_attempt uuid,p_completion_token text,p_outcome text,p_wamid text,p_error text) returns jsonb` | Valida/consume capacidad junto a aceptación verificada o rechazo definitivo. Sin segundo registro con token consumido. Mantiene Message/fechas/publicación; vínculo wamid coherente, historia y proyección no regresiva. Libera vuelo solo si apunta a ese intento. Un webhook que ya resolvió el intento no se degrada; aun así el token se consume al registrar esta recepción interna. Al salir de unknown limpia su plazo. Evidencia contradictoria se registra como conflicto sin borrar entrega. |
+| `lf_wa_mark_unknown(p_attempt uuid,p_completion_token text) returns jsonb` | Valida/consume la misma capacidad que finish: solo UNA de ambas funciones puede ganar. Sin evidencia resolutiva, unknown y bloqueo de conversación con liberación de su vuelo, sin devolver consumo. Si ya hay evidencia resolutiva, conservarla y registrar el consumo sin degradar. Message existente y visible. Commit no confirmado →503, no presumir consumo ni liberación; consultar por ruta autorizada o reconciliar desde arnés. |
+
+Si mark_unknown ya consumió la capacidad y llega después un acuse HTTP distinto, el dispatcher no puede usarla otra vez. Esa evidencia tardía se resuelve mediante webhook verificado o la función auditada de reconciliación de evidencia del arnés (§5.5); no emitir token sustituto ni convertirla en un reenvío. Si se pierde el token por caída del proceso o respuesta perdida de start, el arnés es la salida, no una lectura de credenciales. Una carrera entre dos llamadas con el mismo token tiene como máximo una mutación; comparar sus efectos atómicos y no tratar el error del perdedor como un nuevo resultado de transporte.
 
 Antes de responder a la persona tras el transporte, revalidar sesión/membresía/acceso a la conversación usando el runtime; si fue revocada, responder 401/404 sin contenido, AUNQUE el dispatcher haya conservado correctamente el resultado. Revocación entre admisión e inicio deniega inicio; revocación entre inicio y resultado no deshace lo iniciado ni impide su registro interno. La desconexión del canal tampoco impide conservar evidencia histórica. El arnés no sustituye esta finalización normal.
 
@@ -376,10 +391,14 @@ Antes de responder a la persona tras el transporte, revalidar sesión/membresía
 | Función | Uso |
 |---|---|
 | `lf_wa_lab_register_account(...)`, `lf_wa_lab_register_channel(...)` | Crear asociaciones sintéticas. Nunca desde la aplicación. |
+| `lf_wa_lab_abandon_prepared(p_attempt uuid,p_reviewer text)` | Bajo 2–5, exigir prepared, started_at null, sin token ni vuelo propio. Cambiar a rejected/none con error ABANDONED y auditar IDs/revisor/fecha; conservar Message e historia, sin consumo, transporte o reenvío. Si start ganó, denegar sin llamar «No enviado» a un intento ya iniciado; si abandono ganó, start no puede autorizar. Repetir el mismo abandono es no-op auditado, nunca otro envío. |
 | `lf_wa_lab_review_unknown(p_attempt uuid,p_reviewer text)` | Marca revisado un `unknown` concreto tras confirmación humana; no lo resuelve, no devuelve cuota ni reenvía. Audita IDs, actor y fecha. |
 | `lf_wa_lab_reconcile_in_flight(p_channel uuid,p_reviewer text)` | Para R3: con el intento en `attempting` y sin confirmación, lo pasa a `unknown` y libera el canal. Nunca por tiempo transcurrido. |
 | `lf_wa_lab_reprocess_deferred(p_event uuid,p_reviewer text)` | Reprocesa un evento diferido solo si ya es temporalmente admisible; auditado. |
 | `lf_wa_lab_inject_status(...)` | Solo para pruebas de transporte simulado; inserta evidencia como si llegara del receptor, por el mismo camino de proyección. |
+| `lf_wa_lab_reconcile_dispatch_evidence(p_attempt uuid,p_evidence jsonb,p_reviewer text)` | Registrar evidencia sintética explícita y tipada de un inicio anterior cuando su capacidad se perdió/consumió; valida ámbito e identidad del intento, registra origen/revisor y aplica mismas reglas no regresivas, sin emitir capacidades ni admitir/iniciar/reintentar. No basta un plazo o un resultado inventado. Esta función de arnés no se concede a dispatcher ni runtime. |
+
+Prepared no es una cola ni promesa de envío futuro. UI muestra «Preparado, sin iniciar; requiere revisión del laboratorio»; repetir la clave devuelve esa preparación sin intentar el primer inicio. Se elige cierre explícito por arnés, no reanudación automática. Tras abandono confirmado, la combinación rejected/none (que el CHECK limita a started_at null) permite mostrar «No enviado: preparación cancelada», sin añadir campos HTTP ni confundirla con failed del proveedor. Rejected/failed corresponde a rechazo después de iniciar. Crear otra acción humana usa nueva clave y todas las revalidaciones; ningún abandono reenvía la acción antigua.
 
 ## 6. Activación del laboratorio
 
@@ -437,6 +456,8 @@ Capas: **U** unitarias (Vitest, sin red ni base); **I** integración con Postgre
 | C12 ventana, eventos atrasados/futuros, 131047 | I | Ventana por `event_at`; vence tras esperar bloqueos → sin inicio. |
 | C13 4096/4097 puntos, 4096 emojis escapados, NUL, sustitutos | U, I | Límite de texto y bytes separado; insertar texto válido y emoji con restricciones reales. NUL/sustitutos rechazados antes del driver con INVALID_INPUT sin eco; integridad de transacción ante errores defensivos. |
 | C14 claves simultáneas/reutilizadas, cambio de alias/epoch/membresía | I | Un intento; 409 si cambia (versión, conversación, texto); repetición 200 sin transporte. |
+| C14/P1 prepared abandonado | I, E | Caída tras admisión y revocación antes de start dejan prepared visible sin promesa de envío; arnés lo cierra ABANDONED, sin consumo/llamada y con mismo Message. Carrera abandono/start: solo uno gana; no mostrar No enviado si ganó inicio. |
+| C11/P2 capacidad del dispatcher | I | Token de A con ID de B, otra org/epoch original, token incorrecto, ausente o consumido: sin efectos ni datos. Dos finales concurrentes: un solo consumo/resultado. Revocar epoch ACTUAL no invalida evidencia de token ligado al epoch ORIGINAL del intento. Hash/capacidad ausentes de HTTP/logs/lecturas. |
 | C15 cambio de día, cuota concurrente, 131056 | I | 20 unidades exactas bajo concurrencia; bucket original; sin reintento automático. |
 | C16 publicación retenida, rollback, sobres en orden opuesto | I | GET responde mientras un escritor retiene la fase final (medir esperas en `pg_stat_activity`); sin omisiones ni duplicados; sin interbloqueos. |
 | C17 respuestas antiguas, cambio de org/conversación/día, doble clic | E | Sin sobrescritura ni destinatario equivocado; un solo intento. |
@@ -467,6 +488,8 @@ No reservadas todavía; se añadirán a LF-037 solo tras la aprobación de la im
 3. Comportamiento real de `next start` cuando `register()` lanza (C19).
 4. Si la cuota de 20 por canal y día y la separación de 6 s, propuestas para D-004, son las que se quieren probar.
 
+Retención C (D-006 todavía propuesta): known_updates.payload puede duplicar el texto conocido de messages.text_body. Ambas copias, huérfanos, diferidos, auditoría, hashes/capacidades y artefactos temporales del arnés pertenecen al laboratorio y se eliminan al cerrarlo; no borrar solo Messages ni conservar dumps de contenido. No introducir logs con payload/token. Verificar limpieza de todas las tablas/archivos de esa ejecución sin tocar bases/roles ajenos. No es aprobación de retención productiva ni afirmación de borrado ya ejecutado.
+
 ## 12. Corrección documental v1.1, no implementación
 
 El propietario pidió que ChatGPT corrigiera los seis hallazgos de su revisión de ecd1be7c; no autorizó construir el laboratorio. La reserva original de Claude se conserva y el relevo se registra en spec/HANDOFF. El nuevo delta requiere revisión ajena al autor.
@@ -481,3 +504,7 @@ El propietario pidió que ChatGPT corrigiera los seis hallazgos de su revisión 
 | F6 propiedad socket | Atribución mediante descriptores/inodes e identidad del proceso, no listado del namespace | C19: proceso propio/ajeno, puerto ocupado, wildcard y permisos insuficientes |
 
 Son pruebas propuestas. LF-037 sigue sin SQL ejecutado, código, roles, claves, migraciones, cambios de configuración o llamadas de Meta. No declarar satisfechos estos casos mediante la suite de coordinación. La aprobación del cuarto rol y de la política de evidencia normalizada también sigue pendiente; no cambia las decisiones compartidas en esta rama.
+
+## 13. Corrección documental v1.2 tras revisión de 0cd46986
+
+P1 elige abandono explícito de prepared desde arnés con estado de no inicio verificable; P2 añade capacidad aleatoria de un solo uso del inicio, solo hash/epoch original en base y consumo atómico; P3 incluye dispatcher y paso 0, con descubrimiento sin bloqueo y revalidación tras 2–5; P4 hace explícitas las dos copias de texto y su borrado de laboratorio; P5 aclara identidad de autor. Codex y «ChatGPT» son denominaciones del mismo asistente de esta sesión, no dos revisores independientes. Git conserva la identidad configurada de autor/committer del propietario; no se afirma firma criptográfica del modelo. Claude escribió v1.0; Codex escribió los deltas v1.1/v1.2. Nueva revisión de v1.2 pendiente.
