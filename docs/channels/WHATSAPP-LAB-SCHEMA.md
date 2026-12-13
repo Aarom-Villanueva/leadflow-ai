@@ -1,6 +1,6 @@
 # LeadFlow — esquema, permisos y pruebas del laboratorio offline de WhatsApp (LF-037)
 
-Versión 1.0 propuesta, 2026-12-13 (America/Lima). Responsable Claude; revisión independiente pendiente. Concreta el incremento C del [contrato v1.3 de LF-036](WHATSAPP-PILOT-CONTRACT.md) («el contrato»); donde este documento y el contrato discrepen, manda el contrato y la discrepancia es un defecto de esta propuesta.
+Versión 1.1 propuesta, 2026-12-13 (America/Lima). Autor inicial Claude; corrección por ChatGPT autorizada por el propietario tras revisar ecd1be7c. La reserva conserva su responsable histórico; el delta requiere revisión independiente. Concreta el incremento C del [contrato v1.3 de LF-036](WHATSAPP-PILOT-CONTRACT.md) («el contrato»); donde este documento y el contrato discrepen, manda el contrato y la discrepancia es un defecto de esta propuesta.
 
 ## 0. Estado y autoridad
 
@@ -13,9 +13,9 @@ Versión 1.0 propuesta, 2026-12-13 (America/Lima). Responsable Claude; revisión
 
 | Tema | Propuesta | Motivo |
 |---|---|---|
-| Roles de base | Tres roles de inicio de sesión: el runtime existente (sesiones de usuario), un rol receptor nuevo `lf037_receiver` solo para el webhook, y un rol de arnés `lf037_harness` solo para el laboratorio. Ninguno es dueño de tablas ni tiene privilegios de tabla. | El webhook no tiene sesión ni organización en contexto; separar su rol impide que una sesión de usuario invoque el receptor y que el receptor lea datos por las funciones de sesión. El arnés queda fuera del runtime. |
+| Roles de base | Runtime existente (sesiones), `lf037_receiver` (webhook), `lf037_dispatcher` (registro restringido del resultado de un intento ya iniciado) y `lf037_harness` (arnés). Ninguno es dueño de tablas ni tiene privilegios directos de tabla. | Iniciar requiere membresía; registrar un resultado externo ya producido no debe perderse por una revocación posterior. El dispatcher no inicia, reenvía, lee conversaciones ni devuelve contenido; receptor y arnés siguen separados. Cuarto rol es propuesta de permiso para revisión, no credencial creada. |
 | Acceso a datos | Todo pasa por funciones `SECURITY DEFINER` con `search_path=pg_catalog`, nombres calificados `public.` y `EXECUTE` concedido rol por rol. RLS activado y sin políticas para el runtime: el acceso directo falla. | Mismo patrón que 0009 (LF-034), revisado y probado. |
-| Contexto | Funciones de sesión exigen `app.user_id` y `app.organization_id` (los fija `withOrganization`) y bloquean la membresía con `public.lf_lock_membership`. Nunca reciben actor ni rol por argumento. | Igual que LF-034; evita suplantación. |
+| Contexto | Lecturas, admisión e inicio exigen `app.user_id`/`app.organization_id` (los fija `withOrganization`) y membresía vigente mediante `public.lf_lock_membership`; actor/rol no llegan como argumentos. Finalización interna usa solo el dispatcher, sin convertirla en una nueva acción de usuario. | Revocación bloquea todo nuevo inicio y toda respuesta con datos comerciales, sin impedir el registro interno del resultado de un inicio anterior. |
 | Organización del webhook | El receptor resuelve la organización solo desde `wa_lab_accounts`/`wa_lab_channels`; ignora cualquier organización del cuerpo. | Contrato §4. |
 | Reloj | `clock_timestamp()` de PostgreSQL para ventana, caducidad de cursor, cuota y eventos futuros. | Contrato §6–8; un solo reloj. |
 | Publicación | Contador por organización actualizado como última fase de cada escritura; lectura en una sola sentencia MVCC sin bloqueos. | Contrato §8 (N2 de la revisión de v1.1). |
@@ -23,7 +23,7 @@ Versión 1.0 propuesta, 2026-12-13 (America/Lima). Responsable Claude; revisión
 
 ## 2. Esquema propuesto
 
-Convenciones: `timestamptz(3)`; UUID con `gen_random_uuid()`; `user_id text` como en `memberships`; cada tabla con `organization_id` tiene clave única `(organization_id,id)` para FKs compuestas; `revoke all ... from public` y RLS activado en todas.
+Convenciones: `timestamptz(3)`; UUID con `gen_random_uuid()`; `user_id text` como en `memberships`; claves únicas compuestas donde se referencian; `revoke all ... from public` y RLS activado en todas. Validar NUL y sustitutos sueltos en el texto JSON antes del driver; PostgreSQL ya prohíbe NUL en text y no se construye con chr(0) una comprobación SQL imposible. Los errores defensivos 22021/22P05 se mapean sin eco a INVALID_INPUT; no sustituir caracteres silenciosamente. Ver [funciones de cadenas PostgreSQL](https://www.postgresql.org/docs/16/functions-string.html).
 
 ```sql
 -- Cuentas externas sintéticas (equivalente a WABA). Una cuenta pertenece a una sola organización en C (contrato §4).
@@ -70,10 +70,10 @@ create table wa_lab_contacts(
 create table wa_lab_contact_aliases(
   organization_id uuid not null,
   business_portfolio_id text not null,
-  bsuid text not null check(bsuid ~ '^[A-Z]{2}\.[0-9A-Za-z]{1,64}$'),
+  bsuid text not null check(bsuid ~ '^[A-Z]{2}\.[0-9A-Za-z]{1,128}$'),
   contact_id uuid not null,
   wa_id text check(wa_id is null or wa_id ~ '^[0-9]{6,20}$'),
-  parent_user_id text check(parent_user_id is null or char_length(parent_user_id)<=80),
+  parent_user_id text check(parent_user_id is null or parent_user_id ~ '^[A-Z]{2}\.ENT\.[0-9A-Za-z]{1,128}$'),
   state text not null default 'active' check(state in('active','superseded','conflict')),
   superseded_by text,                                   -- bsuid nuevo tras user_changed_number / user_changed_user_id
   created_at timestamptz(3) not null default clock_timestamp(),
@@ -110,8 +110,8 @@ create table wa_lab_outbound_attempts(
   channel_id uuid not null,
   channel_epoch integer not null,
   business_portfolio_id text not null,
-  bsuid text not null,
-  text_body text not null check(char_length(text_body) between 1 and 4096 and position(chr(0) in text_body)=0),
+  bsuid text not null check(bsuid ~ '^[A-Z]{2}\.[0-9A-Za-z]{1,128}$'),
+  text_body text not null check(char_length(text_body) between 1 and 4096),
   dispatch_state text not null check(dispatch_state in('prepared','attempting','accepted','rejected','unknown')),
   delivery_state text not null default 'none' check(delivery_state in('none','sent','delivered','read','failed')),
   delivery_conflict boolean not null default false,
@@ -148,16 +148,18 @@ create table wa_lab_messages(
   origin text not null check(origin in('simulated','provider_inbound','business_app_echo')),
   type text not null check(type in('text','unsupported')),
   wamid text check(wamid is null or char_length(wamid) between 1 and 256),
-  text_body text check(text_body is null or (char_length(text_body) between 1 and 4096 and position(chr(0) in text_body)=0)),
+  text_body text check(text_body is null or char_length(text_body) between 1 and 4096),
   attempt_id uuid,
   event_at timestamptz(3) not null,
   recorded_at timestamptz(3) not null default clock_timestamp(),
   publication_seq bigint,
   unique(organization_id,id),
   unique(channel_id,wamid),
+  unique(organization_id,attempt_id),                    -- un solo mensaje por intento; null permite múltiples entrantes
   foreign key(organization_id,conversation_id) references wa_lab_conversations(organization_id,id),
   foreign key(organization_id,attempt_id) references wa_lab_outbound_attempts(organization_id,id),
   check((type='unsupported')=(text_body is null)),
+  check((direction='outbound' and origin='simulated')=(attempt_id is not null)),
   check((origin='provider_inbound' and direction='inbound') or (origin='business_app_echo' and direction='outbound') or origin='simulated')
 );
 create index wa_lab_messages_page_idx on wa_lab_messages(organization_id,conversation_id,recorded_at desc,id desc);
@@ -183,6 +185,7 @@ create table wa_lab_orphan_status_events(
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null,
   account_id uuid not null,
+  known_update_id uuid not null,                         -- evidencia normalizada; FK añadida después de crear la tabla
   wamid text not null,
   callback_attempt_id uuid,                              -- biz_opaque_callback_data si llegó y es UUID
   status text not null check(status in('sent','delivered','read','failed')),
@@ -205,24 +208,39 @@ create table wa_lab_evidence_conflicts(
   recorded_at timestamptz(3) not null default clock_timestamp()
 );
 
--- Sobres recibidos. El cuerpo crudo solo existe en el laboratorio y se destruye con él (D-006 propuesta); nunca en logs.
+-- Recibos de sobres con alguna actualización de cuenta conocida. Solo metadatos del sobre, nunca cuerpo crudo.
 create table wa_lab_inbound_envelopes(
   id uuid primary key default gen_random_uuid(),
   digest text not null unique check(digest ~ '^[0-9a-f]{64}$'),
-  body bytea not null check(octet_length(body)<=3000000),
   update_count integer not null check(update_count between 1 and 1000),
   received_at timestamptz(3) not null default clock_timestamp()
 );
+
+-- Solo evidencia normalizada permitida de cuentas conocidas; ninguna parte desconocida del sobre mixto.
+create table wa_lab_known_updates(
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null,
+  account_id uuid not null,
+  envelope_id uuid not null references wa_lab_inbound_envelopes(id),
+  update_index integer not null check(update_index between 0 and 999),
+  kind text not null check(kind in('message','status','identity','account_update','unsupported')),
+  payload jsonb not null check(jsonb_typeof(payload)='object' and octet_length(payload::text)<=3000000),
+  unique(organization_id,id),
+  unique(envelope_id,update_index),
+  foreign key(organization_id,account_id) references wa_lab_accounts(organization_id,id)
+);
+alter table wa_lab_orphan_status_events add foreign key(organization_id,known_update_id)
+  references wa_lab_known_updates(organization_id,id);
 
 -- Eventos con fecha futura (> 5 min): sin efecto hasta reproceso explícito por arnés (contrato §6, N9).
 create table wa_lab_deferred_events(
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references organizations(id),
-  envelope_id uuid not null references wa_lab_inbound_envelopes(id),
-  update_index integer not null check(update_index between 0 and 999),
+  known_update_id uuid not null,
   event_at timestamptz(3) not null,
   reprocessed_at timestamptz(3), reprocessed_by text,
-  unique(envelope_id,update_index)
+  unique(known_update_id),
+  foreign key(organization_id,known_update_id) references wa_lab_known_updates(organization_id,id)
 );
 
 -- Cuarentena de cuentas/números desconocidos: solo metadatos, acotada a 1000 filas (contrato §5.4).
@@ -264,23 +282,30 @@ Integridad adicional que la migración debe incluir y probar:
 - Un mensaje saliente con `attempt_id` pertenece a la misma conversación y canal que su intento (función de inserción, no FK simple).
 - `in_flight_attempt_id` apunta a un intento del mismo canal en `attempting`; se limpia solo por las transiciones de §6.
 - Ningún `UPDATE` de `event_at`, `recorded_at`, `created_at` ni de la evidencia; disparadores de inmutabilidad como en 0008.
+- BSUID regular: prefijo de país y hasta 128 alfanuméricos; parent BSUID conserva ENT y puede ocupar 135 caracteres completos. No truncar ni usarlo como autorización/unión. Ver [Meta BSUID](https://developers.facebook.com/documentation/business-messaging/whatsapp/business-scoped-user-ids/). Los alias viejo/nuevo usan la misma validación.
+- Cada Message saliente se crea con su intento en la admisión y mantiene id/recorded_at/publication_seq; finalizar, perder respuesta, recibir webhook o repetir clave no crea otro mensaje. Su estado se proyecta desde Attempt, nunca desde la mera existencia de la fila.
+- El cuerpo completo firmado no se persiste ni se pasa a logs/errores. Conservar digest y recibo no permite volver a verificar posteriormente la firma sin los bytes originales; no afirmar lo contrario. Evidencia conocida normalizada incluye los campos necesarios para proyección/reproceso, sin guardar extensiones arbitrarias ni datos desconocidos del mismo sobre.
 
 ## 3. Roles y privilegios
 
 | Rol | Origen | Privilegios |
 |---|---|---|
 | Provisionador (`IDENTITY_MIGRATION_URL`) | Existente | Dueño de tablas y funciones; solo lo usa el runner. |
-| Runtime (`IDENTITY_RUNTIME_ROLE`) | Existente | `EXECUTE` solo en funciones de sesión: `lf_wa_conversations`, `lf_wa_messages`, `lf_wa_admit`, `lf_wa_start`, `lf_wa_finish_dispatch`, `lf_wa_mark_unknown`, `lf_wa_attempt`. Nada más. |
+| Runtime (`IDENTITY_RUNTIME_ROLE`) | Existente | `EXECUTE` solo en funciones de sesión: `lf_wa_conversations`, `lf_wa_messages`, `lf_wa_admit`, `lf_wa_start`, `lf_wa_attempt`. No puede finalizar ni marcar resultados externos mediante funciones internas. |
 | `lf037_receiver` | Nuevo, `login noinherit nosuperuser nocreatedb nocreaterole nobypassrls` | `EXECUTE` solo en `lf_wa_receive`. No puede llamar funciones de sesión ni de arnés. Cadena de conexión propia `WHATSAPP_LAB_RECEIVER_DATABASE_URL`, que solo lee la ruta del webhook. |
-| `lf037_harness` | Nuevo, mismos atributos | `EXECUTE` solo en `lf_wa_lab_*` (§5.4). Lo usan el arnés y las pruebas, nunca la aplicación. |
+| `lf037_dispatcher` | Nuevo, mismos atributos | `EXECUTE` solo en `lf_wa_finish_dispatch` y `lf_wa_mark_unknown` (§5.2). Conexión `WHATSAPP_LAB_DISPATCH_DATABASE_URL` solo del puerto interno de resultados del servidor; sin función pública HTTP ni acceso de usuario a sus argumentos. No admite/inicia/envía ni lee contenido. |
+| `lf037_harness` | Nuevo, mismos atributos | `EXECUTE` solo en `lf_wa_lab_*` (§5.5). Lo usan el arnés y las pruebas, nunca la aplicación. |
 
-Los roles nuevos se crean por el arnés en la base desechable (`create role` con las guardas de §9), no en bases existentes. Pruebas obligatorias: ninguno de los tres roles tiene `SELECT/INSERT/UPDATE/DELETE/TRUNCATE` sobre ninguna tabla `wa_lab_*`; cada rol recibe `42501` al llamar funciones de otro rol; el acceso directo falla aunque se fije `app.organization_id`.
+Los roles nuevos se crearían por el arnés solo en su clúster desechable/controlado, sin reutilizar ni eliminar roles preexistentes. Roles son objetos de clúster, no de una base: el runner debe comprobar propiedad de esa ejecución antes de cualquier limpieza; la propuesta no concede CREATE ROLE al runtime. En la transacción de migración, revocar EXECUTE de PUBLIC y de los cuatro roles en TODAS las funciones nuevas antes de conceder la allowlist exacta; funciones internas de proyección solo al propietario. Revocar también privilegios de tabla heredados de defaults y pertenencias de rol, no solo los de PUBLIC.
+
+Pruebas obligatorias: ninguno de los cuatro roles tiene SELECT/INSERT/UPDATE/DELETE/TRUNCATE sobre ninguna tabla wa_lab_*; cada rol recibe 42501 al llamar funciones de otro rol; acceso directo falla aunque fije app.organization_id. Dispatcher no puede iniciar, recibir webhooks, revisar unknown, cambiar actores/organizaciones o leer conversaciones. Las tres conexiones de aplicación deben apuntar a la misma base marcada de esa ejecución con su rol esperado; nunca caer a IDENTITY_MIGRATION_URL.
 
 ## 4. Orden de bloqueos y publicación
 
 Orden global único, para toda transacción que escriba (receptor, sesión y arnés):
 
 1. Membresía (`lf_lock_membership`), solo en funciones de sesión.
+   Si receptor/arnés escribe cuarentena de desconocidos, tomar su bloqueo de capacidad global antes de cualquier bloqueo de organización. Ningún camino lo toma después de bloquear negocio. Este bloqueo no lo toman lecturas ni sobres completamente conocidos.
 2. Bloqueos de negocio por organización: `pg_advisory_xact_lock(hashtextextended('lf037-org:'||org,0))` en orden de UUID ascendente.
 3. Filas de canal `FOR UPDATE` en orden de `id` ascendente.
 4. Conversaciones `FOR UPDATE` en orden de `id` ascendente.
@@ -316,26 +341,37 @@ Todas `security definer set search_path=pg_catalog`, nombres calificados, errore
 |---|---|
 | `lf_wa_conversations(p_org uuid,p_limit int,p_after_at timestamptz,p_after_id uuid,p_upper bigint) returns setof record` | Lista paginada (§4). `p_upper` null en la primera página. Devuelve `upper_sequence`, conversación, contacto, `windowExpiresAt`, `channelState`, `outcomeReviewRequired`. |
 | `lf_wa_messages(p_org uuid,p_conversation uuid,p_limit int,p_after_at timestamptz,p_after_id uuid,p_upper bigint)` | Mensajes con su intento y la cuota del día actual del canal. Conversación ajena o inexistente → sin filas (la ruta responde 404). |
-| `lf_wa_admit(p_org uuid,p_conversation uuid,p_key uuid,p_hash text,p_text text) returns jsonb` | Admisión idempotente. Orden: consultar `(org,actor,key)`; si existe y `request_hash` coincide → `replay` con el intento; si difiere → `conflict`. Dos admisiones simultáneas con la misma clave: la que pierde la restricción única relee la fila ganadora y responde `replay` o `conflict` con el mismo criterio, sin crear nada. Si no existe: bloqueos §4, revalidar canal `ready` y epoch, identidad `ready`, `outcome_review_required=false`, ventana (`clock_timestamp() < last_inbound_event_at + 24 h`), canal sin `in_flight_attempt_id`, separación de 6 s por `(channel_id,bsuid)` y cuota; crear el intento `prepared` fijando canal, epoch, portafolio y BSUID vigentes. Cada rechazo de admisión no crea nada y devuelve su código (`CHANNEL_NOT_READY`, `RECONNECT_REQUIRED`, `IDENTITY_NOT_READY`, `OUTCOME_REVIEW_REQUIRED`, `MESSAGING_WINDOW_CLOSED`, `CHANNEL_BUSY`, `PAIR_RATE_LIMITED`, `LOCAL_QUOTA_EXCEEDED`). |
+| `lf_wa_admit(p_org uuid,p_conversation uuid,p_key uuid,p_hash text,p_text text) returns jsonb` | Admisión idempotente. Orden: consultar `(org,actor,key)`; si existe y `request_hash` coincide → `replay` con el intento y su mismo Message; si difiere → `conflict`. Dos admisiones simultáneas con la misma clave: la que pierde la restricción única relee la fila ganadora y responde `replay` o `conflict`, sin crear otra fila. Si no existe: bloqueos §4 y revalidaciones del contrato (canal/epoch/identidad, revisión, ventana, vuelo, separación y cuota); crear intento prepared con destino inmutable y su ÚNICO Message outbound/simulated, wamid null, event_at/recorded_at de la admisión. Publicar ese Message en fase final del mismo commit. Se muestra «Preparado», nunca «Enviado» por existir la fila. Cada rechazo de admisión previo a crear intento no crea nada y devuelve su código. |
 | `lf_wa_start(p_attempt uuid) returns jsonb` | Inicio único: revalida todo lo anterior tras bloquear; consume la unidad del bucket del día; `prepared→attempting`; fija `in_flight_attempt_id`, `started_at` y `usage_day`. Si el canal cambió de epoch o estado → el intento pasa a `rejected` con `RECONNECT_REQUIRED` sin consumo. Un segundo `start` del mismo intento → `already_started`. |
-| `lf_wa_finish_dispatch(p_attempt uuid,p_outcome text,p_wamid text,p_error text) returns jsonb` | `attempting→accepted` (con `wamid` único por canal) o `attempting→rejected`; libera `in_flight_attempt_id`; publica el mensaje saliente; correlaciona huérfanos abiertos de la cuenta con ese `wamid`. Un acuse tardío no regresa una entrega ya observada. |
-| `lf_wa_mark_unknown(p_attempt uuid) returns jsonb` | `attempting→unknown`, `observation_expires_at=started_at+7 días`, libera `in_flight_attempt_id` y marca `outcome_review_required` en la conversación, todo en una transacción. Si no confirma, la ruta responde 503 `RESULT_NOT_CONFIRMED` y el canal queda bloqueado hasta el arnés (contrato §6, R3). |
-| `lf_wa_attempt(p_org uuid,p_attempt uuid) returns jsonb` | Lectura del intento para repeticiones; revalida acceso. |
+| `lf_wa_attempt(p_org uuid,p_attempt uuid) returns jsonb` | Lectura autorizada coherente del Attempt, su Message y cuota actual para construir respuesta/repetición; revalida sesión, membresía y acceso a conversación. No reutilizar el snapshot prepared previo al transporte ni convertir la respuesta interna del dispatcher en datos comerciales. |
 
-### 5.2 Receptor (`lf037_receiver`)
+### 5.2 Registro interno del resultado (`lf037_dispatcher`)
 
-`lf_wa_receive(p_digest text,p_body bytea,p_updates jsonb) returns jsonb`. La ruta valida firma, UTF-8, JSON, profundidad ≤ 32 y ≤ 1000 actualizaciones antes de llamar; la función repite los límites estructurales y:
+Estas funciones solo registran evidencia de intentos con started_at fijado por un inicio autorizado. No requieren que la membresía del actor original siga activa: comprobarla aquí impediría conservar un resultado ya producido tras revocación. En su lugar, el rol restringido y el ID capturado por el servidor después de lf_wa_start delimitan la llamada. Derivar organización/canal/conversación del intento almacenado y bloquear en orden §4; nunca aceptarlos por argumento ni cambiar destino, texto, actor, epoch o cuota consumida. No hay ruta HTTP pública de finalización. Retorno interno acotado {attemptId,dispatchState,deliveryState}, sin mensaje, texto, contacto o datos de otra organización. Credencial de dispatcher jamás llega al navegador o al runtime SQL de sesión.
 
-1. Si `p_digest` ya existe → `duplicate` sin efectos (200).
-2. Inserta el sobre; resuelve cada actualización: cuenta por `entry.id`; mensajes y estados con `metadata.phone_number_id` por canal; estados sin `metadata` por cuenta + `wamid` o `callback_attempt_id` ya ligados a un canal de esa cuenta (contrato §4, N1). Cuenta no registrada o número desconocido sin correlación → cuarentena de desconocidos (≤ 1000 filas; si está llena, `dropped=dropped+1` en la misma transacción).
-3. Toma bloqueos según §4, revalida y aplica: alias BSUID (conflictos a `wa_lab_evidence_conflicts`, sin fusión), mensajes entrantes (dedup `(channel_id,wamid)`, ventana solo si `event_at` no es futuro), estados (evidencia en `wa_lab_status_events` o huérfanos de cuenta; proyección con la precedencia del contrato §6), `account_update`/`PARTNER_REMOVED` (canal `reconnect_required`, `epoch+1`, idempotente), eventos con `event_at > clock_timestamp()+5 min` a `wa_lab_deferred_events`, tipos no admitidos y ecos como `unsupported`.
-4. Publica (§4 paso 7) y devuelve `accepted`. Cualquier error → la transacción entera se revierte y la ruta responde 503.
+| Función | Contrato |
+|---|---|
+| `lf_wa_finish_dispatch(p_attempt uuid,p_outcome text,p_wamid text,p_error text) returns jsonb` | Registra aceptación verificada con wamid único o rechazo definitivo, también al confirmar un resultado antes unknown. No autoriza nuevos envíos. Actualiza el Message ya publicado, únicamente su vínculo wamid; su id/fechas/publicación no cambian y estado se lee del intento. Repite sin duplicar y preserva evidencia positiva que ya llegó por webhook. Correlaciona huérfanos, reproyecta y recalcula bloqueo de conversación. Libera in_flight_attempt_id SOLO si aún apunta a este intento; nunca limpia el vuelo de uno posterior. Datos contradictorios se conservan como conflicto, no se sobreescribe una entrega conocida con un rechazo. Al salir de unknown limpia observation_expires_at conforme al CHECK, sin borrar el historial de evidencia. |
+| `lf_wa_mark_unknown(p_attempt uuid) returns jsonb` | Si sigue attempting y carece de evidencia resolutiva: unknown, plazo de observación y bloqueo de conversación; liberar solo su vuelo, en el mismo commit, sin devolver consumo. Si ya llegó evidencia aceptada/entregada o un rechazo definitivo, no degradar a unknown: devolver estado registrado y conservar evidencia. El Message de la admisión sigue visible con el mismo ID, por lo que GET/repetición/202 pueden representar el intento sin inventar una fila. Si no confirma persistencia, 503 RESULT_NOT_CONFIRMED y recuperación por arnés, nunca liberación supuesta. |
 
-### 5.3 Proyección de estados (función interna, no concedida)
+Antes de responder a la persona tras el transporte, revalidar sesión/membresía/acceso a la conversación usando el runtime; si fue revocada, responder 401/404 sin contenido, AUNQUE el dispatcher haya conservado correctamente el resultado. Revocación entre admisión e inicio deniega inicio; revocación entre inicio y resultado no deshace lo iniciado ni impide su registro interno. La desconexión del canal tampoco impide conservar evidencia histórica. El arnés no sustituye esta finalización normal.
 
-`lf_wa_project(p_attempt uuid)`: recalcula `delivery_state` y `delivery_conflict` desde toda la evidencia del intento con las reglas del contrato §6 (read > delivered > sent; `failed` tras entrega → conflicto sin borrar la entrega; `sent` frente a `failed` → manda el timestamp mayor y el empate favorece `failed` con conflicto). Una evidencia correlacionada resuelve `unknown` a `accepted` sin reenviar y levanta `outcome_review_required` si no quedan otros `unknown` sin revisar.
+### 5.3 Receptor (`lf037_receiver`)
 
-### 5.4 Arnés (`lf037_harness`)
+`lf_wa_receive(p_digest text,p_updates jsonb) returns jsonb`. La ruta valida firma sobre bytes originales, tamaño, UTF-8, JSON, profundidad ≤32 y ≤1000 actualizaciones. No pasa el cuerpo bytea a persistencia: normaliza candidatos por allowlist, sin copiar campos arbitrarios. La función vuelve a validar forma/límites de candidatos y deriva sus asociaciones; confiar en el rol receptor no permite que p_updates elija organización. Ni el cuerpo original ni parámetros de contenido se registran en logs/errores de aplicación o PostgreSQL.
+
+1. Si p_digest ya consta como recibo confirmado o en cuarentena de desconocidos → duplicate sin efectos (200).
+2. Resolver TODAS las actualizaciones antes de persistir contenido: cuenta por entry.id, canal cuando haya metadata y correlación por cuenta+wamid/intento si falta metadata, como §4 del contrato. Cuenta conocida sin correlación suficiente → huérfano de esa cuenta, no desconocido. Nunca persistir texto/PII de cuenta no registrada o número desconocido sin vínculo compatible. Resolver/tomar bloqueos/revalidar conforme a §4 antes de efectos.
+3. Si hay partes desconocidas, registrar solo digest/tipo/fecha en cuarentena acotada o incrementar dropped bajo su bloqueo de capacidad. Si el sobre es íntegramente desconocido, NO insertar inbound_envelopes ni known_updates: a partir del límite solo queda contador agregado. dropped cuenta recepciones no rastreables, no promete deduplicación exacta después de llenar la cuarentena. Si el sobre es mixto, el recibo guarda solo metadatos globales y known_updates guarda exclusivamente las actualizaciones permitidas de cuentas conocidas; ninguna parte desconocida queda embebida en payloads conocidos. No existe columna body ni tabla alternativa de bytes crudos.
+4. Payload persistible conocido es una proyección explícita: mensaje (id, tipo, timestamp, BSUID/alias y texto/perfil acotados si procede); estado (wamid, timestamp, status, callback UUID si existe, destinatario y códigos de error necesarios); identidad (tipo, alias anterior/nuevo); account_update (tipo y asociación/razón tipadas necesarias); unsupported (solo tipo/id/fecha). Sin cabeceras, firma, tokens, URLs de descarga, errores crudos, campos de otro entry ni extensiones no listadas. Huérfanos conservan en known_updates la evidencia necesaria para correlacionar después; eventos futuros apuntan a known_update_id para reprocesar sin cuerpo completo. La variante digest se calcula sobre evidencia canónica, no sobre datos descartados.
+5. Aplicar solo después de bloquear/revalidar: alias/conflictos sin fusión, mensajes/ventana con reloj de evento, estados y huérfanos por cuenta, PARTNER_REMOVED idempotente, diferidos y tipos no admitidos. Las inserciones de evidencia, cuarentena/contador y efectos conocidos pertenecen a la misma transacción; si cualquier parte necesaria falla, rollback total y 503, no acuse parcial.
+6. Publicar (§4 paso 7) y devolver accepted. Unknown-only confirmado también responde 200 aunque no cree recibo global. No conservar bytes para repetir la firma: recepción valida firma en memoria; reproceso interno usa únicamente evidencia conocida normalizada y auditada.
+
+### 5.4 Proyección de estados (función interna, no concedida)
+
+`lf_wa_project(p_attempt uuid)`: recalcula delivery_state y delivery_conflict desde toda la evidencia con las reglas del contrato §6 (read > delivered > sent; failed posterior a entrega marca conflicto sin borrar entrega; sent frente a failed usa timestamp mayor, empate favorece failed y conflicto). Evidencia resolutiva válida de un intento con started_at permite attempting/unknown→accepted sin reenviar; fija wamid coherente en intento/Message, limpia observation_expires_at al salir de unknown y libera vuelo SOLO si apunta a ese intento, todo atómico. No usar un callback para inventar inicio de un prepared sin started_at: conflicto/cuarentena. Recalcular outcome_review_required; preservar evidencia positiva ante HTTP tardío. El Message ya existe y su identidad/publicación no cambian. Nunca limpiar el vuelo de otro intento ni devolver consumo por observar un estado.
+
+### 5.5 Arnés (`lf037_harness`)
 
 | Función | Uso |
 |---|---|
@@ -355,6 +391,7 @@ Variables de servidor leídas en tiempo de ejecución (nunca `NEXT_PUBLIC_*` ni 
 | `LEADFLOW_RUNTIME_MODE` | Exactamente `local-lab` cuando está habilitado. |
 | `APP_ORIGIN` | `http://127.0.0.1:<puerto>` o `http://[::1]:<puerto>`, sin usuario, contraseña, ruta distinta de `/`, consulta ni fragmento. |
 | `WHATSAPP_LAB_RECEIVER_DATABASE_URL` | Rol `lf037_receiver` sobre la base del laboratorio, en loopback. |
+| `WHATSAPP_LAB_DISPATCH_DATABASE_URL` | Rol `lf037_dispatcher` sobre la misma base marcada, solo del registro interno de resultados; nunca runtime SQL de sesión ni cliente. |
 | `WHATSAPP_LAB_WEBHOOK_SECRET`, `WHATSAPP_LAB_CURSOR_SECRET` | 32 bytes aleatorios generados por el lanzador en cada ejecución, distintos entre sí; no se escriben en disco ni en logs. |
 
 `NODE_ENV` no interviene: el mismo `next build` + `next start` sirve para pruebas con el laboratorio deshabilitado y habilitado (contrato §3, R2).
@@ -363,7 +400,9 @@ Tres capas, todas obligatorias:
 
 1. **Al arrancar** — `src/instrumentation.ts` exporta `register()`; en el runtime de Node llama a `assertLabConfig(process.env)` de `src/modules/whatsapp-lab/config.ts`. Deshabilitado → no hace nada y no carga claves. Habilitado con configuración válida → no hace nada más. Inválido o inseguro → lanza un error con un código fijo, sin imprimir valores. Inspección de Next 16.4.6: el archivo se detecta en la raíz o en `/src`, y `register()` se ejecuta en `prepare()` relanzando su error. No está demostrado si eso termina el proceso de `next start` o solo hace fallar la primera petición; C19 debe demostrarlo y, si no termina, la capa 3 lo cubre.
 2. **En cada ruta** — las cuatro rutas llaman primero a `labGate()`, que repite la validación (pura, sin I/O) y responde 404 sin cuerpo informativo si está deshabilitado o es inválido, antes de leer el cuerpo, la sesión o la base. Las claves y el adaptador simulado se cargan solo después. Ninguna cabecera (`Host`, `Origin`, `X-Forwarded-*`) habilita nada.
-3. **Lanzador** — `scripts/whatsapp-lab/launch.mjs` valida la configuración antes de arrancar, genera las claves efímeras, arranca `next start --hostname <ip> --port <puerto>` y, antes de permitir pruebas, comprueba en `/proc/<pid>/net/tcp{,6}` que el proceso escucha solo en esa IP de loopback y que el servidor responde. Si el servidor no arranca, escucha en otra dirección o la configuración es inválida, termina con código distinto de 0 y detiene el proceso. Solo Linux, como CI.
+3. **Lanzador** — scripts/whatsapp-lab/launch.mjs valida antes de arrancar y genera claves efímeras solo en el futuro laboratorio autorizado. Ejecuta directamente Node + la CLI next start --hostname <ip> --port <puerto>, sin shell/npm intermedio, y conserva identidad PID+tiempo de inicio del hijo. /proc/<pid>/net/tcp{,6} describe el espacio de nombres de red, NO propiedad exclusiva del PID: no usar todas sus filas como sockets del servidor. Enumerar descriptores /proc/<pid>/fd, resolver socket:[inode] y cruzar esos inodes con tcp/tcp6 en estado LISTEN. Si Next crea descendientes, comprobar parentesco e identidad estable y hacer el mismo cruce solo para ese árbol. Comparar direcciones/puertos de los sockets realmente poseídos: debe existir el configurado y no un listener del árbol en wildcard/interfaz externa. Un listener ajeno no prueba readiness ni hace fallar por su dirección.
+
+   Solo después de atribuir socket/IP/puerto al proceso correcto comprobar respuesta HTTP. Salida prematura, puerto ocupado por otro proceso, falta de permisos para atribuir sockets, identidad cambiada o plazo máximo de 30 segundos → fallo cerrado; no reutilizar un servidor ajeno. Limpieza solo del árbol lanzado cuya identidad siga coincidiendo, nunca del dueño ajeno del puerto. C19 debe incluir listener ajeno en el mismo namespace y servidor propio ligado a wildcard. Solo Linux, como CI; no se demuestra desde Windows ni por inspección documental. Fuente: [proc_pid_net(5)](https://man7.org/linux/man-pages/man5/proc_pid_net.5.html).
 
 ## 7. Contratos HTTP
 
@@ -373,7 +412,11 @@ Son los cuatro del contrato §8, sin cambios. Archivos candidatos:
 - `src/app/api/organizations/[organizationId]/conversations/route.ts` (GET).
 - `src/app/api/organizations/[organizationId]/conversations/[conversationId]/messages/route.ts` (GET y POST).
 
-Secuencia del POST, con las funciones de §5.1: `lf_wa_admit` → (si es nuevo) `lf_wa_start` → transporte simulado en proceso → `lf_wa_finish_dispatch` o `lf_wa_mark_unknown`. Repetición de clave: `lf_wa_admit` devuelve `replay` y la ruta responde 200 con el intento persistido, sin volver a llamar al transporte. Las respuestas 201/200/202/409/422/429/503 y los códigos son los del contrato §8.
+Secuencia del POST: runtime autentica/admite y crea intento+Message (§5.1) → si nuevo, runtime autoriza inicio → transporte local en proceso → puerto de resultados con dispatcher (§5.2), aunque la membresía se haya revocado mientras esperaba. Después revalidar acceso de sesión y solo entonces construir la respuesta comercial. No exponer operaciones del dispatcher como rutas ni aceptar sus IDs/outcomes del cuerpo HTTP.
+
+Solo el resultado de inicio NUEVO cuyo commit está confirmado autoriza esa única llamada al transporte. already_started, replay o pérdida de confirmación del inicio no autorizan invocar ni reintentar; conservar evidencia y aplicar recuperación sin presuponer rollback. Este control es del servidor, no del estado del botón.
+
+Admisión/Message/publicación son un solo commit; fallo de cualquiera revierte ambos. Si se pierde respuesta del transporte y mark_unknown confirma, 202 contiene el MISMO Message publicado y Attempt unknown; recargar o repetir no lo pierde ni duplica. Repetición: admit devuelve replay sin transporte; unknown/attempting aún sin resultado confirmado →202 con advertencia, accepted/rejected conocidos →200 con su estado, prepared →200 indicando únicamente preparación, sin autorizar un segundo inicio por la repetición. No fabricar success de envío por esos códigos. Si el usuario perdió acceso, 401/404 sin contenido aunque el registro interno haya terminado. Demás respuestas/códigos según contrato §8.
 
 ## 8. Plan de pruebas
 
@@ -382,28 +425,28 @@ Capas: **U** unitarias (Vitest, sin red ni base); **I** integración con Postgre
 | Caso | Capa | Evidencia exigida |
 |---|---|---|
 | C01 roles/org/cursor falsificado | I, E | Owner, admin y sales leen y responden en su organización; otra organización recibe 404; cursor de otra org/actor → 422. |
-| C02 firma, UTF-8, JSON, tamaño, profundidad, 1001 actualizaciones | U, I | 401/400/413/415 sin filas nuevas ni logs con contenido; 3 000 000 bytes sin `Content-Length`. |
+| C02 firma, UTF-8, JSON, tamaño, profundidad, 1001 actualizaciones | U, I | 401/400/413/415 sin filas nuevas ni logs con contenido; 3 000 000 bytes sin Content-Length; texto válido insertable sin evaluación SQL de chr(0). |
 | C03 sobre multi-org con fallo al final | I | Rollback completo y 503; repetir el sobre lo aplica una vez. |
 | C04 duplicados concurrentes y variantes | I | Diez entregas concurrentes → un mensaje y una proyección; variantes conservadas. |
-| C05 desconocidos y cuarentena llena | I | 200 con metadatos; fila 1001 → `dropped+1`; cero canal/contacto. |
+| C05 desconocidos, sobre mixto y cuarentena llena | I | Usar textos/nombres centinela distintos conocidos/desconocidos: 200, ningún centinela desconocido en NINGUNA tabla/log/recibo. Unknown-only sin recibo global; fila 1001 solo dropped. Sobre mixto conserva exclusivamente evidencia conocida. Reintento y fallo de persistencia mantienen atomicidad. |
 | C06 precedencia de estados, `failed` sin metadata/callback | U (proyección), I | Todos los órdenes; resolución por cuenta + `wamid` sin inventar campos. |
-| C07 HTTP perdido, webhook antes del acuse | I | Huérfano de cuenta correlacionado al registrar el acuse; sin `wamid` ni callback queda `unknown` sin segundo envío. |
+| C07 HTTP perdido, webhook antes del acuse y recarga/replay | I, E | Desde admisión existe un solo Message/Attempt; 202 y GET tras recarga conservan su ID/publicación/texto e incertidumbre; replay sin segundo envío. Webhook/acuse tardíos actualizan evidencia sin duplicar ni degradar, incluso si preceden a mark_unknown. |
 | C08 siete días, evidencia tardía o contradictoria | I | `observation_expired` sin fracaso ni devolución; contradicción → conflicto. |
-| C09/C10 BSUID, cambios de identidad, `parent_user_id`, otro portafolio | I, U | Alias enlazados o conflicto bloqueante; sin fusión; payload simulado con `recipient` y sin `to`. |
-| C11 revocación entre resolución y bloqueos | I | Rollback/503 sin efectos sobre la asociación antigua; evidencia histórica conservada; sin reactivación. |
+| C09/C10 BSUID, cambios de identidad, parent_user_id, otro portafolio | I, U | Sufijos regulares de 64/65/128 válidos y 129 inválido; parent ENT de hasta 135 caracteres completos válido, exceso/formato inválido rechazados. Sin truncado ni fusión; payload recipient sin to. |
+| C11 revocación entre resolución y bloqueos, y entre inicio y resultado | I | Revalidar receptor y conservar historia. Revocación antes de start impide inicio; tras start, dispatcher registra aceptación/rechazo/unknown sin nuevo envío ni devolver contenido al actor revocado. Canal liberado solo por su intento, sin limpiar vuelo posterior. |
 | C12 ventana, eventos atrasados/futuros, 131047 | I | Ventana por `event_at`; vence tras esperar bloqueos → sin inicio. |
-| C13 4096/4097 puntos, 4096 emojis escapados, NUL, sustitutos | U, I | Límite de texto y de 65 536 bytes por separado. |
+| C13 4096/4097 puntos, 4096 emojis escapados, NUL, sustitutos | U, I | Límite de texto y bytes separado; insertar texto válido y emoji con restricciones reales. NUL/sustitutos rechazados antes del driver con INVALID_INPUT sin eco; integridad de transacción ante errores defensivos. |
 | C14 claves simultáneas/reutilizadas, cambio de alias/epoch/membresía | I | Un intento; 409 si cambia (versión, conversación, texto); repetición 200 sin transporte. |
 | C15 cambio de día, cuota concurrente, 131056 | I | 20 unidades exactas bajo concurrencia; bucket original; sin reintento automático. |
 | C16 publicación retenida, rollback, sobres en orden opuesto | I | GET responde mientras un escritor retiene la fase final (medir esperas en `pg_stat_activity`); sin omisiones ni duplicados; sin interbloqueos. |
 | C17 respuestas antiguas, cambio de org/conversación/día, doble clic | E | Sin sobrescritura ni destinatario equivocado; un solo intento. |
 | C18 móvil, teclado, axe, error de confirmación | E | Foco, borrador y clave preservados; «Simulación: no enviado a WhatsApp» visible. |
-| C19 activación con el mismo build | E, I | Deshabilitado → 404 en las cuatro rutas sin cargar claves; habilitado válido funciona con `NODE_ENV=production`; inválido/inseguro → el arranque o el lanzador fallan; `Host` falsificado no habilita; bind no loopback detectado por el lanzador. |
+| C19 activación y propiedad de socket con el mismo build | E, I | Deshabilitado 404 sin claves; configuración segura funciona con NODE_ENV production. Listener AJENO wildcard no provoca falso fallo ni sustituye readiness; proceso PROPIO wildcard sí falla. Puerto ocupado/salida prematura o atribución ilegible fallan cerrado sin matar el servicio ajeno. Host no habilita. |
 | C20 tipo no admitido y eco | I, E | `unsupported`, sin descarga ni historial fingido. |
 | C21 `unknown` persistido y no confirmado; revisión | I, E | Persistido: canal libre, conversación bloqueada con `OUTCOME_REVIEW_REQUIRED`; no confirmado: canal bloqueado hasta `lf_wa_lab_reconcile_in_flight`; nunca por tiempo. |
 | C22 evento futuro y reproceso | I | Sin efecto hasta `lf_wa_lab_reprocess_deferred` cuando ya es admisible; auditado. |
 
-Además: privilegios del §3 para cada rol; inmutabilidad de evidencia; la migración se niega a correr fuera de una base de laboratorio (§9); la suite de cada módulo existente sigue pasando con `WHATSAPP_LAB_ENABLED` ausente (el nuevo `instrumentation.ts` no cambia nada si está deshabilitado). Medición de memoria y latencia del sobre límite para D-005.
+Además: privilegios de los cuatro roles (§3), EXECUTE de PUBLIC revocado, dispatcher sin lectura/inicio y runtime sin finalización; inmutabilidad de evidencia y unicidad Message/Attempt; guardas §9; suites existentes sin flag. Medir memoria/latencia del sobre límite. Ninguna prueba nueva de esta tabla se ejecuta en la tarea documental; serán criterios de implementación autorizada.
 
 ## 9. Migración y guardas de destino
 
@@ -419,7 +462,22 @@ No reservadas todavía; se añadirán a LF-037 solo tras la aprobación de la im
 
 ## 11. Puntos abiertos para la revisión
 
-1. Si un rol receptor separado justifica la complejidad de una segunda cadena de conexión, o si basta con el runtime y una función que no requiera sesión.
-2. Si el cuerpo crudo del sobre debe guardarse en el laboratorio o basta con su digest y la evidencia normalizada.
+1. Revisar/aprobar la separación en cuatro roles de §3, incluido dispatcher restringido para el resultado tras revocación; no simplificarlo dando finalización al usuario ni recepción al runtime.
+2. V1.1 propone NO conservar cuerpo crudo: solo recibo/digest y evidencia conocida normalizada, con exclusión de contenido desconocido incluso en lotes mixtos. Revisar allowlist y garantías de reproceso antes del código; esto no aprueba retención productiva.
 3. Comportamiento real de `next start` cuando `register()` lanza (C19).
 4. Si la cuota de 20 por canal y día y la separación de 6 s, propuestas para D-004, son las que se quieren probar.
+
+## 12. Corrección documental v1.1, no implementación
+
+El propietario pidió que ChatGPT corrigiera los seis hallazgos de su revisión de ecd1be7c; no autorizó construir el laboratorio. La reserva original de Claude se conserva y el relevo se registra en spec/HANDOFF. El nuevo delta requiere revisión ajena al autor.
+
+| Hallazgo | Cambio | Evidencia de implementación futura |
+|---|---|---|
+| F1 SQL/texto | Retirar chr(0) de los CHECK y validar Unicode antes de PostgreSQL | C02/C13: insertar texto válido y rechazar entradas inválidas sin eco |
+| F2 contenido desconocido | Sin bytes crudos persistidos; recibos de metadatos, known_updates por cuenta y cuarentena realmente acotada | C03/C05: centinelas desconocidos ausentes de todas las tablas/logs, también en sobres mixtos y al superar capacidad |
+| F3 mensaje incierto | Message único creado/publicado con la admisión; resultados solo actualizan evidencia/estado del mismo intento | C07/C14/C21: 202, GET, recarga/replay y evidencia tardía mantienen ID/publicación y cero segundo envío |
+| F4 revocación en vuelo | Dispatcher restringido registra resultados sin requerir membresía aún activa; acceso comercial se revalida después | C01/C11: revocar en ambos lados de start; conservar resultado sin nueva autorización ni datos para actor revocado |
+| F5 BSUID | Límites regulares/ENT conforme a formato oficial, sin truncar | C09/C10: bordes 64/65/128/129 y parent completo 135 |
+| F6 propiedad socket | Atribución mediante descriptores/inodes e identidad del proceso, no listado del namespace | C19: proceso propio/ajeno, puerto ocupado, wildcard y permisos insuficientes |
+
+Son pruebas propuestas. LF-037 sigue sin SQL ejecutado, código, roles, claves, migraciones, cambios de configuración o llamadas de Meta. No declarar satisfechos estos casos mediante la suite de coordinación. La aprobación del cuarto rol y de la política de evidencia normalizada también sigue pendiente; no cambia las decisiones compartidas en esta rama.
