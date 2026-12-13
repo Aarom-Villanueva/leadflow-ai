@@ -786,12 +786,28 @@ Este registro versionado es la fuente operativa de reservas, no las notas histó
       "id": "LF-036",
       "owner": "ChatGPT",
       "branch": "design/lf-036-whatsapp-pilot-contract",
-      "state": "active",
+      "state": "completed",
       "files": [
         "docs/HANDOFF.md",
         "docs/ROADMAP.md",
         "docs/specs/LF-036.md",
         "docs/channels/WHATSAPP-PILOT-CONTRACT.md"
+      ],
+      "completion": {
+        "head_sha": "88fb364630202a85395cdb03de77c6b206c19b31",
+        "merge_sha": "aadc1899dd3fe0adbaf7458b481a05caae6b1c97"
+      }
+    },
+    {
+      "id": "LF-037",
+      "owner": "Claude",
+      "branch": "claude/great-hopper-au1q2b",
+      "state": "active",
+      "files": [
+        "docs/HANDOFF.md",
+        "docs/ROADMAP.md",
+        "docs/specs/LF-037.md",
+        "docs/channels/WHATSAPP-LAB-SCHEMA.md"
       ]
     }
   ]
@@ -1362,3 +1378,12 @@ Responsable ChatGPT; revisión independiente Claude pendiente. El propietario au
 - V1.2 mantiene cuatro rutas y reserva LF-036, sin crear LF-037 ni modificar PRODUCT/PRD/DECISIONS/BACKLOG. Validación final y CI se registran ligados al nuevo candidato en PR #33; pendiente nueva revisión y autorización de merge, sin auto-merge ni cambios a la instalación local.
 - Revisión de `5f7e3da678` recibida el 2026-12-13: N1–N9 resueltos, propuesta integrable y SQL LF-037 preparable; no autorización de código/piloto. Delta v1.3 corrige R2 (activación independiente de NODE_ENV y compatible con build/start local) y precisa R3 (posible bloqueo total del canal hasta reconciliación si falta confirmación durable) y R4 (revalidación del receptor tras bloqueos sin descartar evidencia histórica). Trazabilidad en spec, C19/C21/C11 futuros.
 - Evidencia de R2 por lectura de Next instalado y configuraciones de navegador, sin build/E2E del laboratorio inexistente. Cuatro documentos; sin configuración, claves, datos, código ni instalación local modificados. Validación/CI ligados al nuevo candidato en PR #33; revisión del delta pendiente. No crear reserva LF-037, aprobar decisiones ni fusionar por este reporte.
+
+## LF-037 — propuesta de esquema, permisos y pruebas del laboratorio offline de WhatsApp
+
+- Responsable: Claude. Revisión independiente pendiente. Rama `claude/great-hopper-au1q2b`, reiniciada desde main `aadc1899dd3fe0adbaf7458b481a05caae6b1c97`.
+- LF-036 completed con evidencia Git real: head auditado `88fb364630202a85395cdb03de77c6b206c19b31`, merge `aadc1899dd3fe0adbaf7458b481a05caae6b1c97` (padres `ed96774d…` y ese head, árbol idéntico al head). Fusión por método merge con el SHA fijado, autorizada expresamente por el propietario tras reverificar CI documental, ausencia de conflictos y atraso, y el ruleset de main. Su responsable histórico (ChatGPT) se conserva.
+- Autorización del propietario: preparar en rama y PR DRAFT independientes la propuesta de esquema, permisos y pruebas de LF-037, incluidas la comprobación al arrancar y la denegación en cada ruta. No autoriza implementar, ejecutar migraciones, crear secretos, conectar Meta, enviar mensajes, generar gastos, desplegar ni activar IA/AUTOPILOT.
+- Esta reserva cubre solo documentación: docs/HANDOFF.md, docs/ROADMAP.md, docs/specs/LF-037.md y docs/channels/WHATSAPP-LAB-SCHEMA.md. Las rutas de código, migración y pruebas que la propuesta enumera se reservarán en una actualización posterior, tras la revisión y la aprobación expresa de la implementación.
+- Siguen pendientes, sin aprobar: enmiendas de PRODUCT/PRD/DECISIONS (D-009 nueva, D-002, D-004, D-005, D-006, D-008), revisión independiente de esta propuesta y autorización de migraciones en laboratorio desechable. BACKLOG intacto con execution_enabled=false.
+
