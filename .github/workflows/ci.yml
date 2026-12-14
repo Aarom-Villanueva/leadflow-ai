@@ -109,6 +109,10 @@ jobs:
         env:
           AI_TEST_ADMIN_URL: postgres://postgres@127.0.0.1:5432/lf034_ai_test
         run: npx --no-install vitest run --config vitest.ai.config.ts
+      - name: WhatsApp offline lab integration (fresh database, scoped roles, local transport)
+        env:
+          WHATSAPP_LAB_ADMIN_URL: postgres://postgres@127.0.0.1:5432/postgres
+        run: npx --no-install vitest run --config vitest.whatsapp-lab.config.ts
       - run: npm run test:e2e
       - name: Real identity browser flow (ephemeral secret)
         env:
@@ -201,3 +205,7 @@ jobs:
           export AUTH_SECRET="$(node -p "require('node:crypto').randomBytes(32).toString('hex')")"
           echo "::add-mask::$AUTH_SECRET"
           npx --no-install playwright test --config playwright.ai.config.ts
+      - name: WhatsApp offline lab browser (verified loopback launcher, ephemeral synthetic material)
+        env:
+          WHATSAPP_LAB_ADMIN_URL: postgres://postgres@127.0.0.1:5432/postgres
+        run: npx --no-install playwright test --config playwright.whatsapp-lab.config.ts

@@ -22,3 +22,16 @@ D-003 permanece limitada a desarrollo sin correo externo: no se inventa proveedo
 
 ## Procedimiento
 Cada decisión aprobada registra fecha, aprobador, PR/commit revisado, motivación, alcance y consecuencias. No convertir silencio en aprobación. Cambios posteriores agregan decisión que sustituye la anterior; actualizar especificaciones afectadas. Claude ofrece revisión independiente; el propietario decide. No hay despliegue ni gasto autorizado en LF-000.
+
+## Aprobación acotada del propietario — LF-037, 2026-12-14
+
+Fuente: autorización expresa en este chat tras revisión de d4d50dc86ef9669a6e5316981aa2923a9b2149e0. Solo desarrollo/laboratorio descartable. No cambia los estados globales ni approved_decisions de BACKLOG.
+
+- D-009: ampliación WhatsApp solo transporte simulated, sin red externa, activos reales o pago; operación Meta requiere otra autorización.
+- D-002: roles owner/admin/sales comparten datos del tenant; owner configura por arnés. Cuatro roles SQL de laboratorio, incluido dispatcher con capacidad de inicio de un solo uso, aprobados únicamente en clúster descartable.
+- D-004: 20 intentos autorizados por canal/día UTC, un vuelo por canal y seis segundos por par; sin reenvío automático, incertidumbre conserva consumo.
+- D-005: receptor sincrónico y atómico PostgreSQL, sin broker/worker. Medir límites, sin SLA ni infraestructura productiva.
+- D-006: solo sintéticos; eliminar base, roles propios y artefactos al cerrar; ambas copias conocidas y capacidades incluidas, sin dumps/logs de contenido. Privacidad y retención reales siguen pendientes.
+- D-008: continúa sin cobros, pasarela, suscripción o renovación de LeadFlow.
+
+Se autorizan migraciones y material sintético efímero solo en laboratorio nuevo, sin dependencias nuevas, gasto, despliegue, IA/AUTOPILOT o modificación de la instalación/datos existentes. PR #34 se mantiene DRAFT y no se autoriza merge.

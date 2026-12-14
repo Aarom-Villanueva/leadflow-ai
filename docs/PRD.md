@@ -28,3 +28,7 @@ Duplicados: email normalizado (trim y dominio/caja según política documentada;
 
 ## Objetivos no funcionales propuestos
 Conjunto representativo de 10 000 prospectos/tenant, 20 usuarios concurrentes; p95 de lecturas normales <500 ms en región acordada, excluyendo proveedor IA. Medir antes de comprometer SLA. Accesibilidad: objetivo WCAG 2.2 AA en recorridos principales, verificado con axe-core en CI (ver QUALITY.md) como mínimo automatizable; no se declara conformidad AA completa sin auditoría manual complementaria antes de un piloto real. Compatibilidad navegadores actuales Chromium/Firefox/WebKit. Cuotas y tamaños en SECURITY; RPO/RTO en QUALITY.
+
+## Concreción aprobada LF-037 (2026-12-14)
+
+R11: laboratorio WhatsApp aislado por organización; identidad BSUID con teléfono opcional, receptor firmado durable, lectura paginada y envío humano a transporte simulado, estados/correlación/incertidumbre conforme al contrato v1.3 y propuesta LF-037 v1.2 revisada. C01–C22 son criterios, no pruebas cumplidas por esta aprobación. R10: configurar canal solo owner por arnés; owner/admin/sales leen y responden dentro de su organización. R09/recorrido 3: IA nunca envía. Recorrido 5: previsualizar y confirmar manualmente en conversación etiquetada «Simulación: no enviado a WhatsApp». No alta Meta, plantillas, coexistencia, prospectos automáticos ni mensajes reales.
