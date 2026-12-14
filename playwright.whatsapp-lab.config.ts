@@ -1,0 +1,2 @@
+import { defineConfig } from "@playwright/test";
+export default defineConfig({ testDir: "./tests/whatsapp-lab-e2e", globalSetup: "./tests/whatsapp-lab-e2e/setup.ts", fullyParallel: false, workers: 1, retries: 0, timeout: 30_000, use: { baseURL: "http://127.0.0.1:4319", browserName: "chromium", trace: "off", ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ? { launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE } } : {}) } });

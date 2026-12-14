@@ -1,5 +1,7 @@
 # LeadFlow — esquema, permisos y pruebas del laboratorio offline de WhatsApp (LF-037)
 
+**Actualización 2026-12-14:** el propietario autorizó implementar esta propuesta revisada únicamente en laboratorio descartable. La evidencia de implementación v2, incidencias y límites se registran en [LF-037.md](../specs/LF-037.md), sin convertir el laboratorio en una conexión operativa a Meta. Las secciones de propuesta siguientes conservan su historial; los casos futuros ahora tienen pruebas de código sujetas a revisión independiente en PR #34.
+
 Versión 1.2 propuesta, 2026-12-13 (America/Lima). Autor inicial Claude; correcciones por Codex, el asistente de OpenAI de este chat denominado «ChatGPT» en los registros anteriores. No son dos autores independientes. La reserva conserva a Claude y el delta requiere revisión ajena a su autor. Concreta el incremento C del [contrato v1.3 de LF-036](WHATSAPP-PILOT-CONTRACT.md) («el contrato»); donde este documento y el contrato discrepen, manda el contrato y la discrepancia es un defecto de esta propuesta.
 
 ## 0. Estado y autoridad
