@@ -287,10 +287,10 @@ test("C12/C15 definitive simulated rejections keep a single attempt and preserve
 });
 
 test("C22 deferred event becomes visible only after explicit admissible reprocessing", async () => {
-  const f = await fixture(), future = { ...f.update, id: "wamid.future-ready." + randomUUID(), timestamp: String(Math.floor(Date.now() / 1000) + 301) };
+  const f = await fixture(), future = { ...f.update, id: "wamid.future-ready." + randomUUID(), timestamp: String(Math.floor(Date.now() / 1000) + 302) };
   await receive([future]); const d = await query<{ id: string }>("select id from wa_lab_deferred_events where organization_id=$1", [f.org]);
   expect((await query<{ n: number }>("select count(*)::int n from wa_lab_messages where wamid=$1", [future.id])).n).toBe(0);
-  await owner.query("select pg_sleep(1.1)"); await harness.query("select lf_wa_lab_reprocess_deferred($1,'tester')", [d.id]); await harness.query("select lf_wa_lab_reprocess_deferred($1,'tester')", [d.id]);
+  await owner.query("select pg_sleep(greatest(0,extract(epoch from event_at-interval '5 minutes'-clock_timestamp()))+0.05) from wa_lab_deferred_events where id=$1", [d.id]); await harness.query("select lf_wa_lab_reprocess_deferred($1,'tester')", [d.id]); await harness.query("select lf_wa_lab_reprocess_deferred($1,'tester')", [d.id]);
   expect((await query<{ n: number }>("select count(*)::int n from wa_lab_messages where wamid=$1", [future.id])).n).toBe(1);
 });
 
@@ -302,4 +302,20 @@ test("C06 inconsistent orphan callback or recipient cannot project delivery on a
     expect((await query<{ delivery_state: string }>("select delivery_state from wa_lab_outbound_attempts where id=$1", [a.id])).delivery_state).toBe("none");
     expect((await query<{ n: number }>("select count(*)::int n from wa_lab_evidence_conflicts where subject_id=$1", [a.id])).n).toBe(1);
   }
+});
+
+test("C15 twenty completed starts exhaust only today's bucket; rejection includes server-calculated wait", async () => {
+  const f = await fixture();
+  await owner.query("insert into wa_lab_usage_buckets values($1,$2,(clock_timestamp() at time zone 'UTC')::date-1,20)", [f.org, f.channel]);
+  let sends = 0;
+  const transport = { send: async () => { sends++; return { kind: "accepted" as const, wamid: "wamid.quota." + randomUUID() }; } };
+  for (let i = 0; i < 20; i++) {
+    const bsuid = "PE." + randomUUID().replaceAll("-", ""); await receive([{ ...f.update, id: "wamid.quota-in." + randomUUID(), bsuid }]);
+    const conv = (await owner.query("select c.id from wa_lab_conversations c join wa_lab_contact_aliases a on a.contact_id=c.contact_id where c.channel_id=$1 and a.bsuid=$2", [f.channel, bsuid])).rows[0].id;
+    const result = await sendMessage(labGate(), runtime, actor, f.org, conv, { idempotencyKey: randomUUID(), text: "Respuesta cuota " + i }, transport); expect(result.outcome.quota.used).toBe(i + 1);
+  }
+  const input = { idempotencyKey: randomUUID(), text: "Nunca llamar al transporte" };
+  for (let i = 0; i < 2; i++) await expect(sendMessage(labGate(), runtime, actor, f.org, f.conv, input, transport)).rejects.toMatchObject({ code: "LOCAL_QUOTA_EXCEEDED", status: 429, retryAfter: expect.any(Number) });
+  expect(sends).toBe(20); expect((await query<{ n: number }>("select count(*)::int n from wa_lab_outbound_attempts where channel_id=$1", [f.channel])).n).toBe(20);
+  expect((await query<{ n: number }>("select count(*)::int n from wa_lab_usage_buckets where channel_id=$1 and used=20", [f.channel])).n).toBe(2);
 });
