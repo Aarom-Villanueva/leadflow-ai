@@ -82,6 +82,6 @@ export async function sendMessage(config: LabConfig, db: Pool, actor: string, or
     else await tx(dispatch, c => c.query("select lf_wa_finish_dispatch($1,$2,$3,$4,$5)", [id, start.token, result.kind, result.kind === "accepted" ? result.wamid : null, result.kind === "rejected" ? result.code : null]));
   } catch { throw new LabError("RESULT_NOT_CONFIRMED", 503); }
   const outcome = await readAttempt(db, actor, org, id); // authorization revalidated AFTER bookkeeping, including revoked membership
-  if (result.kind === "rejected" && outcome.attempt.dispatchState === "rejected") throw new LabError(result.code, statusOf(result.code));
+  if (result.kind === "rejected" && outcome.attempt.dispatchState === "rejected") throw new LabError(result.code, statusOf(result.code), id);
   return { outcome, status: outcome.attempt.dispatchState === "unknown" ? 202 : 201 };
 }

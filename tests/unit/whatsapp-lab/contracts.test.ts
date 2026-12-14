@@ -48,3 +48,10 @@ test("C09 full regular and enterprise identifier bounds survive normalization wi
   for (const n of [64, 65, 128]) { const bsuid = "PE." + "A".repeat(n), parent = "PE.ENT." + "B".repeat(128); expect(normalizeWebhook(body(bsuid, parent))[0]).toMatchObject({ bsuid, parent }); }
   for (const [b, p] of [["PE." + "A".repeat(129), "PE.ENT.B"], ["PE.A", "PE.ENT." + "B".repeat(129)], ["PE.A", "PE.B"]]) expect(() => normalizeWebhook(body(b, p))).toThrow("MALFORMED_WEBHOOK");
 });
+
+test("C10 identity system fields are validated after overriding the ordinary sender, before SQL", () => {
+  const body = (system: Record<string, string | undefined>) => ({ object: "whatsapp_business_account", entry: [{ id: "123", changes: [{ field: "messages", value: { metadata: { phone_number_id: "456" }, messages: [{ id: "wamid.identity", from_user_id: "PE.ValidCurrent", timestamp: "1800000000", type: "system", system }] } }] }] });
+  expect(normalizeWebhook(body({ type: "user_changed_user_id", user_id: "PE.ValidNew", previous_user_id: "PE.ValidOld" }))[0]).toMatchObject({ kind: "identity", bsuid: "PE.ValidNew", previous: "PE.ValidOld" });
+  for (const system of [{ type: "user_changed_user_id", user_id: "invalid" }, { type: "user_changed_number", user_id: "PE.Valid", previous_user_id: "PE." + "x".repeat(129) }]) expect(() => normalizeWebhook(body(system))).toThrow("MALFORMED_WEBHOOK");
+  expect(normalizeWebhook(body({ type: "not_an_identity_change", user_id: "PE.UntrustedReplacement" }))[0]).toMatchObject({ kind: "unsupported", bsuid: "PE.ValidCurrent" });
+});

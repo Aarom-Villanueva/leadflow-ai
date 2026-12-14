@@ -280,7 +280,7 @@ test("C12/C15 definitive simulated rejections keep a single attempt and preserve
   for (const code of ["SEND_REJECTED", "MESSAGING_WINDOW_CLOSED", "PROVIDER_RATE_LIMITED"] as const) {
     const f = await fixture(), key = randomUUID(); let sends = 0;
     const transport = { send: async () => { sends++; return { kind: "rejected" as const, code }; } };
-    await expect(sendMessage(labGate(), runtime, actor, f.org, f.conv, { idempotencyKey: key, text: "Rechazo sintético" }, transport)).rejects.toMatchObject({ code });
+    await expect(sendMessage(labGate(), runtime, actor, f.org, f.conv, { idempotencyKey: key, text: "Rechazo sintético" }, transport)).rejects.toMatchObject({ code, attemptId: expect.stringMatching(/^[a-f0-9-]{36}$/) });
     const replay = await sendMessage(labGate(), runtime, actor, f.org, f.conv, { idempotencyKey: key, text: "Rechazo sintético" }, transport);
     expect(replay.status).toBe(200); expect(replay.outcome.attempt).toMatchObject({ dispatchState: "rejected", deliveryState: "failed" }); expect(replay.outcome.quota.used).toBe(1); expect(sends).toBe(1);
   }

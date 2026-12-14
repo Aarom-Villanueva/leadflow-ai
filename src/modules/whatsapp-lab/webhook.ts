@@ -50,6 +50,7 @@ export function normalizeWebhook(raw: unknown): Update[] {
           const base: Update = { account, phone, id: str(m.id)!, timestamp: str(m.timestamp, 12)!, kind: type === "text" && change.field !== "smb_message_echoes" ? "message" : "unsupported", bsuid, parent, waId, name: str(profile.name, 256) };
           if (!base.id) throw new LabError("MALFORMED_WEBHOOK", 400);
           if (type === "system") { const system = object(m.system); base.event = str(system.type, 64); if (["user_changed_number", "user_changed_user_id"].includes(base.event ?? "")) { base.kind = "identity"; base.previous = str(system.previous_user_id, 131); base.bsuid = str(system.user_id ?? m.from_user_id ?? contact?.user_id, 131); } }
+          if ([base.bsuid, base.previous].some(id => id !== undefined && !/^[A-Z]{2}\.[A-Za-z0-9]{1,128}$/.test(id))) throw new LabError("MALFORMED_WEBHOOK", 400);
           if (base.kind === "message") { base.text = str(object(m.text).body, 4096); if (!base.text) throw new LabError("MALFORMED_WEBHOOK", 400); }
           if (change.field === "smb_message_echoes") base.event = "business_app_echo";
           push(base);
