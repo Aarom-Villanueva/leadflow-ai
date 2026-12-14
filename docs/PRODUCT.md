@@ -14,3 +14,7 @@ La IA nunca envía mensajes por sí sola. MVP sin conectores de envío: el usuar
 Medir activación (crear prospecto y seguimiento), seguimiento a tiempo, avance de pipeline y adopción de borradores sin incluir texto sensible en analítica. Dashboard inicial: prospectos por etapa, conversiones a ganado por cohorte y seguimientos vencidos, siempre con intervalo y zona horaria explícitos. No inventar cifras de negocio ni prometer mejoras sin medición.
 
 Propuesta de MVP: recordatorios dentro de la aplicación; correo, política de invitaciones, jurisdicción y retención requieren decisión en DECISIONS. La salida comercial exige además restauración probada, revisión de seguridad y política de privacidad.
+
+## Ampliación autorizada LF-037 — laboratorio exclusivamente
+
+El propietario aprueba el 2026-12-14 el incremento C del contrato WhatsApp v1.3 y esquema LF-037 revisado d4d50dc8: recepción firmada sintética, bandeja y respuesta humana a transporte local simulado. Esta excepción a la exclusión de conectores no permite enviar, captar datos reales ni conectar Meta. No campañas, autoenvío IA, facturación ni producción.

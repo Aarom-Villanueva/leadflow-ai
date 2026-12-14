@@ -677,7 +677,6 @@ Este registro versionado es la fuente operativa de reservas, no las notas histó
         "head_sha": "a520cf94e346b0430791c8b12a7344d15506bd7e",
         "merge_sha": "39e0140fe4ff80e9d8b31246023ebb14efbfcb49"
       }
-
     },
     {
       "id": "LF-033",
@@ -707,7 +706,6 @@ Este registro versionado es la fuente operativa de reservas, no las notas histó
         "head_sha": "33a162bfa1b6918e65a70582a8449ea358bede96",
         "merge_sha": "a13381f3d5c3e61577ad78181258f5c9b08ebb53"
       }
-
     },
     {
       "id": "LF-034",
@@ -807,7 +805,23 @@ Este registro versionado es la fuente operativa de reservas, no las notas histó
         "docs/HANDOFF.md",
         "docs/ROADMAP.md",
         "docs/specs/LF-037.md",
-        "docs/channels/WHATSAPP-LAB-SCHEMA.md"
+        "docs/channels/WHATSAPP-LAB-SCHEMA.md",
+        "docs/PRODUCT.md",
+        "docs/PRD.md",
+        "docs/DECISIONS.md",
+        "src/shared/database/migrations/0010_whatsapp_lab.sql",
+        "scripts/whatsapp-lab/**",
+        "src/instrumentation.ts",
+        "src/modules/whatsapp-lab/**",
+        "src/app/api/channels/whatsapp/**",
+        "src/app/api/organizations/[[]organizationId]/conversations/**",
+        "src/app/app/[[]organizationId]/conversations/**",
+        "tests/unit/whatsapp-lab/**",
+        "tests/integration/whatsapp-lab/**",
+        "tests/whatsapp-lab-e2e/**",
+        "vitest.whatsapp-lab.config.ts",
+        "playwright.whatsapp-lab.config.ts",
+        ".github/workflows/ci.yml"
       ]
     }
   ]
@@ -1392,3 +1406,9 @@ Responsable ChatGPT; revisión independiente Claude pendiente. El propietario au
 - Revisión acotada de Claude de 0cd46986 recibida: F1–F6 resueltos; quedan P1/P2 y precisiones P3–P5. Corrección documental v1.2 por Codex bajo el relevo ya autorizado: abandono de prepared por arnés, capacidad de un solo uso para dispatcher, orden de bloqueos explícito y retención completa de copias conocidas. No se implementa ni genera ninguna capacidad/clave/rol.
 - Aclaración de autoría P5: «ChatGPT» en las entradas previas de corrección y Codex son el mismo asistente de OpenAI de este chat, no dos autores ni dos revisores independientes. Claude escribió propuesta v1.0 y conserva reserva; Codex escribió deltas v1.1/v1.2. La identidad Git configurada del propietario no acredita firma criptográfica de un modelo ni aprobación del delta.
 - V1.2 requiere revisión ajena a su autor y autorizaciones antes de código. Cuatro rutas y presupuesto cero; resultados documentales/CI ligados al nuevo SHA en PR #34, sin atribuirle revisión/CI de 0cd46986. Instalación local y BACKLOG intactos.
+
+## LF-037 — implementación manual autorizada 2026-12-14
+
+El propietario autorizó implementar la propuesta revisada d4d50dc86ef9669a6e5316981aa2923a9b2149e0, con migraciones y material sintético solo en laboratorio descartable. Codex implementa manualmente; Claude revisará el código antes de cualquier autorización de merge. Se conserva responsable histórico de reserva y rama. No es un despacho del backlog ni activación AUTOPILOT. Reserva ampliada ANTES del código a las rutas del registro JSON. Presupuesto externo cero, sin Meta, datos reales, despliegue ni tocar instalación existente.
+
+Notas menores concretadas: la identidad Codex describe ejecución manual autorizada, sin reasignar las tareas históricas del coordinador ChatGPT. Reconcile_in_flight conserva un token todavía no consumido; una finalización posterior con ese token puede resolver unknown según evidencia. mark_unknown sobre unknown con token aún válido consume el token como no-op de estado, sin volver a liberar, cobrar o degradar; con token consumido devuelve COMPLETION_ALREADY_RECORDED.
